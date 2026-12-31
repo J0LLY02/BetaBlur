@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LABELS, leaveClothes } from '../js/covers.js';
 import { glassAt, isCut } from '../js/body.js';
 import { jumped } from '../js/body.js';
-import { bareBelly, note, steady } from '../js/steady.js';
+import { bareBelly, note, otherColour, steady } from '../js/steady.js';
 
 const N = 256;
 const id = (name) => LABELS.indexOf(name);
@@ -128,4 +128,19 @@ test('an arm in another place is worth a look in between, a small move is not', 
   const look = (x0) => { const skin = new Uint8Array(N * N); for (let y = 60; y < 160; y++) skin.fill(208, y * N + x0, y * N + x0 + 40); return { skin }; };
   assert.equal(jumped(look(20), look(120)), true);
   assert.equal(jumped(look(20), look(30)), false);
+});
+
+test('a pale blue top taken for skin is not skin, but skin in it stays, and so does a bare one', () => {
+  const px = new Uint8ClampedArray(N * N * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) px.set(y > 128 && x > 128 && y < 200 && x < 200 ? [120, 190, 208, 255] : [205, 155, 130, 255], (y * N + x) * 4);
+  const top = { x: 0.45, y: 0.45, w: 0.35, h: 0.35 };
+  const after = (...dets) => { const skin = new Uint8Array(N * N).fill(14 << 4); otherColour(px, skin, dets); return skin; };
+  const clothed = { c: id('FEMALE_BREAST_COVERED'), s: 0.6, ...top };
+  const worn = after(clothed);
+  assert.ok(worn[at(0.65, 0.65)] >> 4 < 4);
+  assert.equal(worn[at(0.47, 0.47)] >> 4, 14); // skin beside the cup
+  assert.equal(after({ ...clothed, c: id('FEMALE_BREAST_EXPOSED') })[at(0.65, 0.65)] >> 4, 14);
+  assert.equal(after(clothed, { ...clothed, c: id('FEMALE_BREAST_EXPOSED'), s: 0.55 })[at(0.65, 0.65)] >> 4, 14); // not sure enough
+  for (let k = 0; k < N * N; k++) if (k % N > 145) px.set([205, 155, 130, 255], k * 4); // only a strip of it left
+  assert.equal(after({ ...clothed, y: 0.7, h: 0.05 })[at(0.53, 0.72)] >> 4, 14);
 });

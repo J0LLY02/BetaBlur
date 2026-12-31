@@ -97,6 +97,46 @@ export function bareBelly(px, person, head, look, dets) {
   for (const i of todo) if (look.skin[i] >> 4 < 13) markSkin(look, i);
 }
 
+/**
+ * A pale top can be taken for skin as a whole, and then its colour counts as hers. So clothes are held against her
+ * skin elsewhere: what is far bluer or greener than that, where she is seen to be dressed, is not skin.
+ */
+export function otherColour(px, skin, dets) {
+  const worn = [];
+  for (const [clothed, bare] of KINDS) {
+    for (const d of dets) {
+      if (d.c !== clothed || d.s < 0.3) continue;
+      const over = (o) => Math.min(o.x + o.w, d.x + d.w) > Math.max(o.x, d.x) && Math.min(o.y + o.h, d.y + d.h) > Math.max(o.y, d.y);
+      if (!dets.some((o) => o.c === bare && o.s * 1.3 > d.s && over(o))) worn.push([cell(d.x), cell(d.y), cell(d.x + d.w), cell(d.y + d.h)]);
+    }
+  }
+  if (!worn.length) return;
+  const inside = (x, y) => worn.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+  const hers = [[], [], []];
+  for (let y = 0; y < N; y += 2) {
+    for (let x = 0; x < N; x += 2) {
+      const i = y * N + x;
+      if (Math.max(skin[i] >> 4, skin[i] & 15) >= 13 && !inside(x, y)) for (let k = 0; k < 3; k++) hers[k].push(px[i * 4 + k]);
+    }
+  }
+  if (hers[0].length < 200) return;
+  const [r, g, b] = hers.map((v) => v.sort((p, q) => p - q)[v.length >> 1] + 5);
+  for (const [x0, y0, x1, y1] of worn) {
+    const spots = [];
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const i = y * N + x;
+        const red = (px[i * 4] + 5) / r;
+        const other = Math.max((px[i * 4 + 1] + 5) / g, ((px[i * 4 + 2] + 5) / b) * 0.92);
+        // Not in deep shade, where colours say little.
+        if (skin[i] >> 4 > 1 && other > red * 1.5 && other > 0.5) spots.push(i);
+      }
+    }
+    // A few spots may be skin in coloured light. A whole cup is not.
+    if (spots.length > 300) for (const i of spots) skin[i] = 16 | (skin[i] & 15);
+  }
+}
+
 const cell = (v) => Math.max(0, Math.min(N - 1, Math.floor(v * N)));
 
 /** What `steady` needs to remember of one look: shaded skin, and her clothes. */
