@@ -1,0 +1,47 @@
+// Checks the RedGIFs form and list, run by browser.mjs with HOOK=tests/posting.mjs.
+import path from 'node:path';
+const ok = (name, pass, extra = '') => { console.log(pass ? 'PASS' : 'FAIL', name, extra); if (!pass) process.exitCode = 1; };
+export default async ({ page, outDir }) => {
+  const shot = (n) => page.screenshot({ path: path.join(outDir, `${n}.png`), fullPage: true });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const form = page.locator('.post-form').first();
+  const add = form.getByText('Add to RedGIFs list');
+  // Cover something, with a bar whose words say Beta.
+  await page.evaluate(() => { window.__clips[0].manual = [{ x: 0.2, y: 0.2, w: 0.3, h: 0.2, from: 0, to: 9 }]; });
+  await page.click('#settings > summary');
+  await page.click('text=Block bar');
+  await page.selectOption('#message', 'BETA BLOCK');
+  await page.click('#settings > summary');
+  await page.click('#go');
+  await page.waitForFunction(() => document.querySelector('#go').textContent !== 'Stop', null, { timeout: 90000 });
+  const pick = (t) => form.locator('.chip', { hasText: new RegExp(`^${t}$`) }).first().click();
+  await form.getByText('Get ready to post').click();
+  ok('needs tags first', await add.isDisabled());
+  for (const t of ['Tease', 'Solo', 'Blonde', 'Lingerie']) await pick(t);
+  ok('needs the rights tick', await add.isDisabled() && /Tick the box/.test(await form.locator('.hint').last().textContent()));
+  await form.locator('.tick input').check();
+  ok('tags', /^Censored, Beta, Tease, Solo, Blonde, Lingerie$/.test(await form.locator('.tags-now').textContent()), await form.locator('.tags-now').textContent());
+  ok('Niches picked', await form.locator('fieldset').last().locator('input:checked').count() <= 5);
+  await shot('post-form');
+  await add.click();
+  ok('card shown', await page.locator('#posts > li').count() === 1 && /Post today/.test(await page.textContent('#posts')));
+  await page.locator('#posts .copy', { hasText: 'Blonde' }).click();
+  ok('tag copies', await page.evaluate(() => navigator.clipboard.readText()) === 'Blonde');
+  const hrefs = await page.$$eval('#posting a', (a) => a.map((x) => x.href));
+  ok('links only go to RedGIFs', hrefs.every((h) => h.startsWith('https://www.redgifs.com/')), hrefs.join(' '));
+  const user = async (t) => { await page.fill('#rg-user', t); await page.locator('#rg-user').blur(); };
+  await user('me@example.com');
+  ok('email refused and not kept', await page.isVisible('#rg-user-hint') && !(await page.evaluate(() => localStorage['clip-cover-posts'])).includes('example.com'));
+  await user('@some_name');
+  ok('profile link', await page.getAttribute('#rg-profile', 'href') === 'https://www.redgifs.com/users/some_name');
+  await shot('post-list');
+  await page.reload();
+  await page.click('#posting-title');
+  ok('remembered', await page.locator('#posts > li').count() === 1 && await page.inputValue('#rg-user') === 'some_name');
+  await page.locator('#posts').getByText('Posted', { exact: true }).click();
+  await page.click('#posted-box > summary');
+  await page.fill('#posted input', '1200');
+  await page.locator('#posted input').blur();
+  ok('views kept', await page.evaluate(() => JSON.parse(localStorage['clip-cover-posts']).posts[0].views) === 1200);
+  ok('no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+};

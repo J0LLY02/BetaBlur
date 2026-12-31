@@ -1,0 +1,149 @@
+diff --git a/README.md b/README.md
+index e6768f4..701f91d 100644
+--- a/README.md
++++ b/README.md
+@@ -6,6 +6,10 @@ Covers chosen body parts in short video clips. It runs in Chrome on your phone,
+ 
+ Open the page, choose clips (up to 60 seconds each), tap **Pixelate**, watch the result, then **Save** or **Share**. The detector can miss things, so always watch the whole clip first. Use **Cover something it missed** to drag a box over anything left showing.
+ 
++### Posting to RedGIFs
++
++After a clip is done, tap **Get ready to post** and pick what is in it. The page suggests tags and Niches, then plans which day to post so you stay inside RedGIFs' limits. You upload and publish it yourself: RedGIFs bans automated tools, so the page never signs in, and it never asks for a password. The list is kept on your phone. Niche names and sizes are a snapshot in `js/niches.js`.
++
+ ## What is in here
+ 
+ | Path | What it is |
+@@ -18,6 +22,6 @@ Open the page, choose clips (up to 60 seconds each), tap **Pixelate**, watch the
+ | `lib/ort/` | onnxruntime-web 1.31.1 (MIT) |
+ | `lib/mediabunny/` | mediabunny 1.66.8 (MPL-2.0), source at https://github.com/Vanilagy/mediabunny |
+ | `lib/aac-encoder/` | @mediabunny/aac-encoder 1.66.8 (MPL-2.0, with FFmpeg licences inside). Its import path was changed to point at `lib/mediabunny/`. |
+-| `tests/` | `node --test tests/covers.test.mjs`, and `tests/browser.mjs` for real Chrome runs |
++| `tests/` | `node --test tests/*.test.mjs`, and `tests/browser.mjs` for real Chrome runs |
+ 
+ Change the version in `sw.js` whenever something in `lib/`, `models/` or `icons/` changes. Never commit video clips.
+diff --git a/index.html b/index.html
+index 92890d7..60c0785 100644
+--- a/index.html
++++ b/index.html
+@@ -38,6 +38,24 @@
+ 
+   <ul id="clips"></ul>
+ 
++  <details id="posting">
++    <summary id="posting-title">RedGIFs</summary>
++    <p id="posts-lost" class="check warn" hidden>This list could not be saved, so it will be gone when the page closes.</p>
++    <p id="posts-help" class="hint">On RedGIFs, tap Upload and choose the saved clip. Pick the audience, then the tags, then the Niches, because changing tags can clear your Niches. Join each Niche once first. New accounts wait 10 days before posting in Niches.</p>
++    <ul id="posts" class="cards"></ul>
++    <details id="posted-box" class="more" hidden>
++      <summary>Posted</summary>
++      <p class="hint">Type in views now and then. After three clips, tags that do well for you move up.</p>
++      <ul id="posted" class="cards"></ul>
++    </details>
++    <label class="field" for="rg-user">Your RedGIFs username</label>
++    <input id="rg-user" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100">
++    <p id="rg-user-hint" class="check warn" hidden>That is not a username. Use the name on your profile, not your email address.</p>
++    <a id="rg-profile" class="button" target="_blank" rel="noopener noreferrer" hidden>Open my profile</a>
++    <label class="tick"><input id="rg-verified" type="checkbox"><span>I'm a verified creator</span></label>
++    <p class="hint">This list stays on your phone. Clip Cover never signs in to RedGIFs or posts for you, because RedGIFs bans automated tools. It never needs your password.</p>
++  </details>
++
+   <details id="settings">
+     <summary>Settings</summary>
+     <fieldset>
+diff --git a/js/app.js b/js/app.js
+index 80b8154..a52fac4 100644
+--- a/js/app.js
++++ b/js/app.js
+@@ -1,7 +1,8 @@
+ import { background } from './background.js';
+ import { DEFAULTS, PARTS } from './covers.js';
++import { postForm } from './posting.js';
+ 
+-export const VERSION = '1.3.1';
++export const VERSION = '1.4.0';
+ const $ = (id) => document.getElementById(id);
+ const el = (tag, props = {}, ...kids) => {
+   const n = Object.assign(document.createElement(tag), props);
+@@ -217,8 +218,9 @@ function next() {
+   clip.status.textContent = 'Working…';
+   setProgress('model', 0);
+   refresh();
++  clip.used = structuredClone(settings);
+   worker.postMessage({
+-    type: 'run', id: clip.id, file: clip.file, settings: structuredClone(settings), manual: clip.manual.map((m) => ({ ...m })),
++    type: 'run', id: clip.id, file: clip.file, settings: clip.used, manual: clip.manual.map((m) => ({ ...m })),
+   });
+ }
+ function finishRun() {
+@@ -313,7 +315,8 @@ function showResult(clip, m) {
+     !clip.info.audio ? el('p', { className: 'check', textContent: 'The clip you picked has no sound in it, so this one is silent too.' }) : null,
+     m.soundOdd && !m.soundLost ? el('p', { className: 'check', textContent: `The sound was kept as it was (${clip.info.audio}), but some apps may not play it.` }) : null,
+     m.soundLost ? el('p', { className: 'check warn', textContent: `The sound could not be kept (${clip.info.audio}).` }) : null,
+-    el('div', { className: 'actions' }, save, share), fix].filter(Boolean));
++    el('div', { className: 'actions' }, save, share), fix,
++    postForm({ name: out.name, used: clip.used, covered: m.covered > 0 })].filter(Boolean));
+ }
+ 
+ // ---------- editor ----------
+diff --git a/style.css b/style.css
+index 01104ba..ec3ddca 100644
+--- a/style.css
++++ b/style.css
+@@ -36,11 +36,11 @@ button, .button { font: inherit; font-weight: 600; color: inherit; border: 0; bo
+ .has-clips .recent button { height: 100%; }
+ .has-clips .pick strong { font-size: 1rem; }
+ .has-clips .pick { align-content: center; }
+-.busy .picks, .busy #settings, .busy .clip-top button, .busy .clip-body { opacity: .45; pointer-events: none; }
++.busy .picks, .busy #settings, .busy #posting, .busy .clip-top button, .busy .clip-body { opacity: .45; pointer-events: none; }
+ 
+-#clips { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+-#clips:empty, #alerts:empty { display: none; }
+-#clips li { background: var(--panel); border-radius: 14px; padding: 14px; }
++#clips, .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
++#clips:empty, .cards:empty, #alerts:empty { display: none; }
++#clips > li, .cards > li { background: var(--panel); border-radius: 14px; padding: 14px; }
+ .clip-top { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+ .clip-top > div { min-width: 0; }
+ .clip-top strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@@ -58,22 +58,38 @@ button, .button { font: inherit; font-weight: 600; color: inherit; border: 0; bo
+ .alert pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; user-select: all; margin: 0; }
+ .alert button { margin-right: 8px; }
+ 
+-#settings { background: var(--panel); border-radius: 14px; padding: 0 14px; }
++#settings, #posting { background: var(--panel); border-radius: 14px; padding: 0 14px; }
+ summary { min-height: 48px; display: flex; align-items: center; justify-content: space-between; font-weight: 600; cursor: pointer; }
+ summary::after { content: "+"; font-size: 1.4rem; color: var(--soft); }
+ details[open] > summary::after { content: "–"; }
+-#settings[open] { padding-bottom: 14px; }
++#settings[open], #posting[open] { padding-bottom: 14px; }
+ fieldset { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+ legend { padding: 0; color: var(--soft); margin-bottom: 4px; }
+ .checks { display: grid; grid-template-columns: 1fr 1fr; }
+ .checks label { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+ .checks input { width: 24px; height: 24px; accent-color: var(--glow); }
+ #words { display: grid; gap: 8px; margin-top: 12px; }
+-select, input[type=text] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 48px; padding: 8px 12px; width: 100%; }
++select, input[type=text], input[type=number] { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; min-height: 48px; padding: 8px 12px; width: 100%; }
+ #update { width: 100%; min-height: 48px; margin-bottom: 12px; border-color: var(--glow); }
+ .tick { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+ .tick input { width: 24px; height: 24px; accent-color: var(--glow); }
+ .more summary { font-weight: 400; }
++.cards { margin-bottom: 16px; }
++.cards > li { background: var(--bg); }
++.chips { display: flex; flex-wrap: wrap; gap: 8px; }
++.chip { position: relative; }
++.chip input { position: absolute; opacity: 0; }
++.chip span, .copy { display: grid; place-items: center; min-height: 48px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 24px; background: transparent; font-weight: 400; }
++.chip input:checked + span { background: var(--main); border-color: var(--main); color: var(--main-text); font-weight: 600; }
++.chip input:focus-visible + span { outline: 3px solid var(--text); outline-offset: 2px; }
++.post-form { display: grid; gap: 4px; grid-template-columns: minmax(0, 1fr); }
++.post-form .tick { margin-bottom: 8px; }
++.tick input { flex: none; }
++.button:disabled { background: var(--line); color: var(--soft); }
++.niches a { color: var(--glow); display: inline-block; padding: 10px 0; }
++.field { display: block; color: var(--soft); margin-bottom: 4px; }
++.views { display: grid; grid-template-columns: 1fr 8em; align-items: center; gap: 12px; }
++#rg-profile { display: block; margin-top: 10px; }
+ .segments { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+ .segments input { position: absolute; opacity: 0; }
+ .segments span { display: grid; place-items: center; min-height: 48px; }
