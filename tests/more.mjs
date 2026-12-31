@@ -17,10 +17,12 @@ export default async ({ page, outDir }) => {
   await page.waitForFunction(() => document.querySelector('#check-video').currentTime > 0.1);
   await shot('check');
   await page.click('#check-yes');
-  await page.goBack();
-  ok('it can be left part way', /Quick check|Add the new covers/.test(await page.textContent('.tint')), await page.textContent('.tint'));
-  await page.click('.tint');
-  for (let k = 1; k < before.length; k++) await page.click('#check-yes');
+  if (before.length > 1) { // with only one, that was the last answer
+    await page.goBack();
+    ok('it can be left part way', /Quick check|Add the new covers/.test(await page.textContent('.tint')), await page.textContent('.tint'));
+    await page.click('.tint');
+    for (let k = 1; k < before.length; k++) await page.click('#check-yes');
+  }
   await idle();
   const after = await page.evaluate(() => ({ doubts: window.__clips[0].result.doubts.length, marks: window.__clips[0].manual.length, covered: window.__clips[0].result.covered, state: window.__clips[0].state }));
   ok('made again with the new covers', after.state === 'done' && after.marks === before.length && after.doubts === 0, JSON.stringify(after));
