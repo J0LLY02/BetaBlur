@@ -15,7 +15,7 @@ import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.2.3';
+export const VERSION = '1.2.4';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -153,8 +153,39 @@ function addFiles(list, stay = false) {
 const warm = () => worker?.postMessage({ type: 'warm' });
 $('files').addEventListener('click', warm);
 for (const id of ['recent', 'web-add']) $(id).addEventListener('click', warm);
+
+// The phone's picker is on top of the page. Opening the page again now would lose what is picked,
+// so it never updates itself meanwhile, and it says so if Android closed it to make room.
+let picking = false;
+let arriving = false; // something was picked, and the phone is handing it over
+let unanswered = 0;
+const pickKey = 'clip-cover-picking';
+const pickFlag = {
+  set: (on) => { try { on ? sessionStorage.setItem(pickKey, '1') : sessionStorage.removeItem(pickKey); } catch { /* fine */ } },
+  get: () => { try { return sessionStorage.getItem(pickKey); } catch { return null; } },
+};
+const NONE_PICKED = 'No clip came back. If you picked one, please try again.';
+function pickerOpen(on) {
+  picking = on;
+  arriving = false;
+  pickFlag.set(on);
+  clearTimeout(unanswered);
+}
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(unanswered);
+  if (document.hidden || !picking || arriving) return;
+  unanswered = setTimeout(() => { pickFlag.set(false); say(NONE_PICKED); }, 10000); // it can still come
+});
 for (const id of ['files', 'recent-files']) {
-  $(id).onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
+  $(id).addEventListener('click', () => pickerOpen(true));
+  $(id).addEventListener('cancel', () => { pickerOpen(false); say(NONE_PICKED); });
+  $(id).onchange = (e) => {
+    const files = [...e.target.files];
+    pickerOpen(false);
+    say(files.length ? '' : NONE_PICKED);
+    if (files.length) addFiles(files);
+    e.target.value = '';
+  };
 }
 
 // The normal picker sorts by when a clip was filmed, which buries downloads.
@@ -162,6 +193,8 @@ for (const id of ['files', 'recent-files']) {
 // only filters by type when it knows every type listed, so no wildcards here.
 $('recent').onclick = $('web-add').onclick = async () => {
   if (!window.showOpenFilePicker) { $('recent-files').click(); return; }
+  let slow = 0;
+  pickerOpen(true);
   try {
     const handles = await showOpenFilePicker({
       multiple: true,
@@ -171,10 +204,20 @@ $('recent').onclick = $('web-add').onclick = async () => {
         accept: { 'video/mp4': ['.mp4'], 'video/webm': ['.webm'], 'video/3gpp': ['.3gp'], 'video/quicktime': ['.mov'] },
       }],
     });
-    addFiles(await Promise.all(handles.map((h) => h.getFile())));
+    clearTimeout(unanswered);
+    arriving = true;
+    slow = setTimeout(() => say(handles.length > 1 ? 'Getting your clips…' : 'Getting your clip…', null, true), 300);
+    const files = await Promise.all(handles.map((h) => h.getFile()));
+    say('');
+    addFiles(files);
     setTip('recent', false); // they know where to look now
   } catch (e) {
+    // Backing out and some failures look the same from here.
+    say(e.name === 'AbortError' ? NONE_PICKED : '');
     if (e.name !== 'AbortError') report('That clip could not be opened. Tap Choose clips and pick it there instead.', { stage: 'recent downloads', error: `${e.name}: ${e.message}` });
+  } finally {
+    clearTimeout(slow);
+    pickerOpen(false);
   }
 };
 
@@ -827,6 +870,10 @@ if (flag.get()) {
   flag.set('');
   report('The page closed while it was working last time, so that clip was not finished. Android may have closed it to save memory. Close other apps, keep this page on screen, and try again. If it was a full-length video, choose it again and it carries on from where it was.', { error: 'page closed while working' });
 }
+if (pickFlag.get()) {
+  pickFlag.set(false);
+  report('Your phone closed the app while you were choosing a clip, so it did not arrive. Close other apps, then choose it again.', { error: 'page closed while choosing' });
+}
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('No offline support:', e));
 }
@@ -918,7 +965,7 @@ async function checkVersion() {
   const tried = was === latest && Date.now() - when < 120000;
   // Never while something is half typed.
   const typing = [...document.querySelectorAll('#fav-names, #fav-mood, #link-url')].some((n) => n.value);
-  if (!busy && !clips.length && !tried && !typing && here() !== 'download') {
+  if (!busy && !picking && !clips.length && !tried && !typing && here() !== 'download') {
     sessionStorage.setItem('updated-to', `${latest} ${Date.now()}`);
     location.reload();
   } else {

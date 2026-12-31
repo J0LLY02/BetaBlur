@@ -237,6 +237,62 @@ export function leaveClothes(frames, shotOf = () => 0) {
     return dets.length === f.dets.length ? f : { ...f, dets };
   });
 }
+
+const CLEAR = 0.5; // surely bare
+const UNDRESSING = 1; // that long before and after something surely bare, nothing is taken for clothes
+
+/** How much of `d` is inside `o`, 0..1. */
+function inside(d, o) {
+  const w = Math.min(d.x + d.w, o.x + o.w) - Math.max(d.x, o.x);
+  const h = Math.min(d.y + d.h, o.y + o.h) - Math.max(d.y, o.y);
+  return w > 0 && h > 0 ? (w * h) / (d.w * d.h) : 0;
+}
+
+/**
+ * For the styles that cover single parts, where a mistake would show: drops a faint "bare" on someone dressed,
+ * like cleavage above a top. The same place must look clearly dressed in the same picture, or it must be a single
+ * odd look, unlike the ones before and after. Never near something surely bare, and never for bums: those are often
+ * taken for dressed.
+ */
+export function leaveCleavage(frames, shotOf = () => 0) {
+  const shots = frames.map((f) => shotOf(f.t));
+  const pairs = DRESSED.slice(0, 2);
+  const best = frames.map(({ dets }) => pairs.map((pair) => pair.map((c) => Math.max(0, ...dets.filter((d) => d.c === c).map((d) => d.s)))));
+  /** Looks in the same shot, up to `far` seconds away. */
+  const near = (i, far) => {
+    const out = [];
+    for (const step of [-1, 1]) for (let j = i + step; frames[j] && shots[j] === shots[i] && Math.abs(frames[j].t - frames[i].t) <= far; j += step) out.push(j);
+    return out;
+  };
+  /** Is the place of `d` clearly dressed in that look? */
+  const isDressed = (j, which, d) => {
+    const at = (c) => Math.max(0, ...frames[j].dets.filter((o) => o.c === c && inside(d, o) > 0.6).map((o) => o.s));
+    const clothed = at(pairs[which][1]);
+    return clothed >= 0.4 && clothed >= at(pairs[which][0]) * 1.5;
+  };
+  /** The two looks before and the two after, if it is all one shot. */
+  const beside = (i) => {
+    const out = [i - 2, i - 1, i + 1, i + 2].filter((j) => frames[j] && shots[j] === shots[i] && Math.abs(frames[j].t - frames[i].t) <= 0.5);
+    return out.length === 4 ? out : null;
+  };
+  /** A single look unlike the ones beside it: there it is clearly dressed, or she is in view with no trace of it. */
+  const odd = (i, which, d) => {
+    const others = beside(i);
+    if (!others) return false;
+    return others.every((j) => isDressed(j, which, d))
+      || d.s < 0.4 && others.every((j) => !best[j][which][0] && frames[j].dets.some((o) => o.s >= 0.4));
+  };
+  const sure = frames.map((f, i) => pairs.map(([bare], which) => f.dets.some((d) => d.c === bare && d.s >= CLEAR && !odd(i, which, d))));
+  return frames.map((f, i) => {
+    const dets = f.dets.filter((d) => {
+      const which = pairs.findIndex(([bare]) => bare === d.c);
+      if (which < 0) return true;
+      if ([i, ...near(i, UNDRESSING)].some((j) => sure[j][which])) return true;
+      return !(d.s < CLEAR && isDressed(i, which, d)) && !odd(i, which, d);
+    });
+    return dets.length === f.dets.length ? f : { ...f, dets };
+  });
+}
 const MEN_ONLY = ['malegenitals', 'malechest'];
 
 /** How well a detection fits as the same part as `last`. 0 = no. */
@@ -248,6 +304,12 @@ export function match(last, d) {
   const reach = 0.75 * Math.max(last.w, last.h, d.w, d.h);
   const dist = Math.hypot(dx, dy);
   return dist < reach ? 1 - dist / reach : 0;
+}
+
+/** Is a bar about as big and as tilted as the last one? */
+function alike(last, d) {
+  const turn = Math.abs(last.tilt - d.tilt) % Math.PI;
+  return Math.min(turn, Math.PI - turn) < 0.5 && Math.max(last.long / d.long, d.long / last.long) < 1.5;
 }
 
 /** Which shot each frame belongs to. */
@@ -280,7 +342,7 @@ export function buildTracks(frames, settings, strict = false, sure = cutsIn(fram
     if (strict) for (const p of PARTS) if (p.id === `${part.id}-c`) for (const c of labelsOf(p)) ids.add(c);
     const also = new Set(strict || settings.style === 'glass' ? [] : part.also?.map(labelId)); // Glass leaves clothes alone
     const keep = strict ? 0.2 : Math.max(FLOOR, start * (part.fickle ? 0.35 : 0.5));
-    const cands = frames.map((f) => f.dets.filter((d) => (ids.has(d.c) || also.has(d.c)) && d.s >= keep));
+    const cands = frames.map((f) => f.dets.filter((d) => (ids.has(d.c) || also.has(d.c)) && d.s >= keep && !(strict && d.faint)));
     const used = new Set();
     let live = [];
     for (let k = 0; k < frames.length; k++) {
@@ -294,7 +356,8 @@ export function buildTracks(frames, settings, strict = false, sure = cutsIn(fram
       const pairs = [];
       for (const tr of live) {
         for (const d of cands[k]) {
-          const m = match(tr.points.at(-1), d);
+          const last = tr.points.at(-1);
+          const m = d.faint && !alike(last, d) ? 0 : match(last, d);
           if (m > 0) pairs.push({ tr, d, m: also.has(d.c) ? m - 2 : m }); // the real thing first
         }
       }
@@ -308,14 +371,14 @@ export function buildTracks(frames, settings, strict = false, sure = cutsIn(fram
         if (!also.has(d.c)) { tr.seen = t; tr.shot = cuts[k]; }
       }
       for (const d of cands[k]) {
-        if (used.has(d) || d.s < start || also.has(d.c)) continue;
+        if (used.has(d) || d.s < start || d.faint || also.has(d.c)) continue;
         used.add(d);
         const tr = { part: part.id, points: [{ ...d, t }], seen: t, shot: cuts[k], sure: shots[k] };
         for (let j = k - 1; j >= 0 && !strict && shots[j] === shots[k] && tr.points[0].t - frames[j].t <= HOLD; j--) {
           let best = null;
           let bestM = 0;
           for (const b of cands[j]) {
-            const m = used.has(b) || also.has(b.c) ? 0 : match(tr.points[0], b);
+            const m = used.has(b) || also.has(b.c) || b.faint && !alike(tr.points[0], b) ? 0 : match(tr.points[0], b);
             if (m > bestM) { best = b; bestM = m; }
           }
           if (best) {
@@ -417,7 +480,7 @@ export function makePlan(all, settings) {
   }
   const only = (test, list = frames) => list.map((f) => ({ ...f, dets: f.dets.filter(test) }));
   const seen = only((d) => !d.cage); // a chastity cage is never covered
-  const plan = { cuts, tracks: buildTracks(settings.style === 'glass' ? leaveClothes(seen, (t) => shotAt(cuts, t)) : seen, settings, false, cuts), men: [], hers: [] };
+  const plan = { cuts, tracks: buildTracks((settings.style === 'glass' ? leaveClothes : leaveCleavage)(seen, (t) => shotAt(cuts, t)), settings, false, cuts), men: [], hers: [] };
   // Only where it is him, not her misread as him.
   const his = only((d) => d.cage || settings.men && d.male);
   if (his.some((f) => f.dets.length)) {

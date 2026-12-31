@@ -140,7 +140,7 @@ test('glass leaves clothes alone when they are clearly clothes, and only then', 
   assert.equal(look(0.35, 0.45, ghost), 1); // too close to call
   assert.equal(look(0.45, 0.9, ghost), 1); // bare enough to hide whatever else it looks like
   assert.equal(look(0.3, 0.3, ghost), 1);
-  assert.equal(look(0.3, 0.75), 1); // other styles are as they were
+  assert.equal(look(0.3, 0.75), 0); // the other styles too
   const apart = plan(() => [thing('FEMALE_BREAST_EXPOSED', 0.3, 0.1), thing('FEMALE_BREAST_COVERED', 0.8, 0.7)], ghost);
   assert.equal(apart.tracks.length, 1);
 });
