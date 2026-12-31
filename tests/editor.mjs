@@ -36,19 +36,19 @@ export default async ({ page, outDir, base }) => {
   await open();
   const ms = await draw(loop);
   await page.screenshot({ path: path.join(outDir, 'edit-cover.png') });
-  ok('draw makes a shape', await page.isVisible('#edit-part') && await page.locator('.chip').count() === 1, `${ms}ms ${await page.textContent('#edit-hint')}`);
+  ok('draw makes a shape', await page.isVisible('#edit-part') && await page.locator('#editor .chip').count() === 1, `${ms}ms ${await page.textContent('#edit-hint')}`);
   ok('it is followed before the clip is made', await page.evaluate(() => !document.querySelector('#edit-part').disabled));
   const took = await save('drawn');
   const m = await page.evaluate(() => { const c = window.__clips[0]; return { n: c.manual[0].path?.length, from: c.manual[0].path?.[0].t, to: c.manual[0].path?.at(-1).t, end: c.info.duration }; });
   ok('the shape was followed', m.n > 3 && m.to > m.end - 0.2 && m.from < 0.1, `${JSON.stringify(m)} export ${took}`);
   await open();
-  await page.locator('.chip').first().click();
+  await page.locator('#editor .chip').first().click();
   await page.click('#edit-remove');
   await page.click('[data-mode=uncover]');
   await page.click('[data-tool=tap]');
   const tapMs = await draw([tap]);
   await page.screenshot({ path: path.join(outDir, 'edit-uncover.png') });
-  ok('tap makes a shape', await page.locator('.chip').count() === 1, `${tapMs}ms ${await page.textContent('#edit-hint')}`);
+  ok('tap makes a shape', await page.locator('#editor .chip').count() === 1, `${tapMs}ms ${await page.textContent('#edit-hint')}`);
   await save('uncovered');
 
   // Pasting links. The site is made up; the answers are what real ones give.

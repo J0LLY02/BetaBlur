@@ -10,6 +10,8 @@ The first page has one job: choose clips, tap **Pixelate**, watch the result, th
 
 **Reverse**, in Settings, covers the whole picture and shows only the parts picked there. **Presets** has ready-made ones (`js/presets.js`): one per cover style sets how it looks, one per kind of clip sets what is covered, and one of each can be on together. Your own can be saved there too, for all clips or just one.
 
+**Get ready to post**, under a finished clip, suggests RedGIFs tags and Niches from what is in it, then plans which day to post it to stay inside RedGIFs' limits. The list is under **Find**, **Clips to post**. Once a clip is on RedGIFs, its link can be sent on to Reddit or X with the post filled in. The person always uploads and publishes: the page never signs in anywhere and never asks for a password. The list is kept in the browser. Niches and Reddit groups are a snapshot in `js/niches.js`.
+
 **PMV maker** joins finished clips, in the order they are tapped, and puts music over them. Videos added there go in as they are.
 
 For a video over 90 seconds, choose **Cover all of it** or **Pick a part**. On a phone, whole long videos can use Pixelate, Blur or Block bar, but not Glass or Solid. A computer can use them all. Covers cannot be drawn on them. They are made in 30 second parts kept in the browser's private storage, so if the app closes, choose the same video again and it carries on. Unfinished ones are cleared after 3 days.

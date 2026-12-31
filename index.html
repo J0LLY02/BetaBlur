@@ -26,6 +26,9 @@
 <link rel="modulepreload" href="js/presets.js">
 <link rel="modulepreload" href="js/pages.js">
 <link rel="modulepreload" href="js/pmv.js">
+<link rel="modulepreload" href="js/niches.js">
+<link rel="modulepreload" href="js/post.js">
+<link rel="modulepreload" href="js/posting.js">
 <link rel="modulepreload" href="js/settings.js">
 </head>
 <body>
@@ -224,6 +227,79 @@
     <a class="row" href="#download">RedGIFs downloader</a>
     <a class="row" href="#link">Paste a link</a>
   </div>
+  <div class="rows"><a class="row" href="#posts">Clips to post<span class="now" id="posts-count"></span></a></div>
+</section>
+
+<section data-page="post" data-clip data-title="Get ready to post" data-up="cover" hidden>
+  <p id="post-name" class="hint"></p>
+  <div class="rows"><button id="post-again" class="row">Same as last time</button></div>
+  <p>What's in it?</p>
+  <div id="post-rows" class="rows"></div>
+  <a id="post-next" class="button" href="#niches">Next</a>
+</section>
+<section data-page="tags" data-title="" data-up="post" hidden><div id="tags-list" class="rows"></div></section>
+<section data-page="niches" data-title="Niches" data-up="post" hidden>
+  <p id="niches-hint" class="hint">The best fits are on already. Change them if you like.</p>
+  <p id="niches-none" class="hint">None on our list fit. You can still post it with its tags.</p>
+  <div id="niches-list" class="rows"></div>
+  <div class="rows"><label class="row"><span>I made this or have permission to post it, and everyone in it is 18 or over and agreed to it being online</span><input id="post-ok" type="checkbox"></label></div>
+  <button id="post-add" class="big" disabled>Add to my list</button>
+</section>
+
+<section data-page="posts" data-title="Clips to post" data-up="find" hidden>
+  <p id="posts-none" class="hint">Nothing to post yet. When a clip is done, tap Get ready to post under it.</p>
+  <div id="posts-list" class="rows"></div>
+  <p id="posts-hint" class="hint">Spread over days to stay inside RedGIFs' limits. It only knows about clips on this list.</p>
+  <div class="rows">
+    <a class="row" href="#posted">Posted<span class="now" id="posted-count"></span></a>
+    <a class="row" href="#mine">My RedGIFs<span class="now" id="mine-now"></span></a>
+  </div>
+</section>
+<section data-page="posted" data-title="Posted" data-up="posts" hidden>
+  <p id="posted-none" class="hint">Clips you have posted show up here.</p>
+  <p id="posted-hint" class="hint">Tap a clip to put in its views. After three clips, tags that do well for you move up.</p>
+  <div id="posted-list" class="rows"></div>
+</section>
+<section data-page="ready" data-title="" data-up="posts" hidden>
+  <p id="ready-name" class="hint"></p>
+  <div id="ready-todo" class="steps" hidden>
+    <p id="ready-wait" class="hint">Some of its Niches are full until then.</p>
+    <a class="button" href="https://www.redgifs.com/" target="_blank" rel="noopener noreferrer">Open RedGIFs</a>
+    <ol>
+      <li>Tap Upload and pick this clip.</li>
+      <li>Set the audience to <strong id="ready-who"></strong>.</li>
+      <li>Add these tags. Tap one to copy it.<div id="ready-tags" class="line wrap"></div></li>
+      <li id="ready-niches-step">Last, pick these Niches. New to one? Tap it to open it and join.<div id="ready-niches" class="rows"></div></li>
+      <li id="ready-words-step">Add a description. <button id="ready-words" class="chip">Copy description</button></li>
+    </ol>
+    <button id="ready-posted" class="big">I've posted it</button>
+  </div>
+  <div id="ready-done" class="steps" hidden>
+    <label class="field">Views so far<input id="ready-views" type="number" min="0" inputmode="numeric"></label>
+    <div class="rows">
+      <a id="ready-spread" class="row" href="#spread">Post it on Reddit or X</a>
+      <button id="ready-undo" class="row">I haven't posted it yet</button>
+    </div>
+  </div>
+  <div class="rows"><button id="ready-remove" class="row danger">Take off my list</button></div>
+</section>
+<section data-page="spread" data-title="Reddit and X" data-up="posted" hidden>
+  <label class="field">Its RedGIFs link<input id="spread-link" type="url" inputmode="url" autocomplete="off" placeholder="https://www.redgifs.com/watch/…"></label>
+  <p id="spread-bad" class="check warn">That is not a RedGIFs clip. On RedGIFs, open your clip, tap Share, then copy the link.</p>
+  <label class="field">Title<input id="spread-title" type="text" maxlength="200" autocomplete="off"></label>
+  <div id="spread-subs" class="rows"></div>
+  <p class="hint">Read the group's rules first, and mark it NSFW. Post in one or two, not all of them.</p>
+  <div id="spread-x" class="rows"></div>
+  <p class="hint">By posting on X you swear, under penalty of perjury, that everyone in it is an adult who agreed to be in it and to it being put there. Only use X when you know that.</p>
+</section>
+<section data-page="mine" data-title="My RedGIFs" data-up="posts" hidden>
+  <label class="field">Your username<input id="mine-user" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="100"></label>
+  <p id="mine-bad" class="check warn">That is not a username. Use the name on your profile, not your email address.</p>
+  <div class="rows">
+    <label class="row"><span>I'm a verified creator</span><input id="mine-verified" type="checkbox"></label>
+    <a id="mine-open" class="row out" target="_blank" rel="noopener noreferrer">Open my profile</a>
+  </div>
+  <p class="hint">Betablur never signs in or posts for you, as RedGIFs bans tools that do. It never needs your password.</p>
 </section>
 
 <section data-page="button" data-title="RedGIFs button" data-up="find" hidden>

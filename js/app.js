@@ -10,9 +10,10 @@ import { addLinks, isClip, isOn, isRedgifs, linksIn, setLinks, waiting } from '.
 import { setUpLooks } from './looks.js';
 import { $, el, go, goBack, goHome, here, linkTo, onPage, refreshPage, say, showPage } from './pages.js';
 import { setUpPmv } from './pmv.js';
+import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1';
+export const VERSION = '1.1';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -451,7 +452,7 @@ function showPmv(clip, m) {
   clip.info = m.info;
   clip.result = null;
   clip.status.textContent = `Done in ${tookFor(clip)}. ${secs(m.info.duration)} long.`;
-  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name));
+  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name), postLink(clip));
 }
 const offerPmv = (clip) => clip.body.replaceChildren(el('button', { className: 'button', textContent: 'Make it', onclick: () => run([clip]) }));
 
@@ -495,7 +496,8 @@ function showResult(clip, m) {
     clip.checks,
     el('p', { className: 'check', textContent: 'Watch it all before you share it. Something may have been missed.' }),
     m.soundOdd && !m.soundLost ? el('p', { className: 'check', textContent: `The sound was kept as it was (${clip.info.audio}), but some apps may not play it.` }) : null,
-    m.soundLost ? el('p', { className: 'check warn', textContent: `The sound could not be kept (${clip.info.audio}).` }) : null].filter(Boolean));
+    m.soundLost ? el('p', { className: 'check warn', textContent: `The sound could not be kept (${clip.info.audio}).` }) : null,
+    postLink(clip)].filter(Boolean));
   refreshPage('clip');
 }
 
@@ -528,10 +530,12 @@ function removeClip(clip) {
   if (clip.url) URL.revokeObjectURL(clip.url);
   clips.splice(clips.indexOf(clip), 1);
   clip.li.remove();
+  forgetPost(clip);
   refresh();
 }
 const about = onClipSettings(clipCalled);
 setUpLooks(about.open, about.leave);
+setUpPosts(clipCalled);
 setUpPmv({
   clips: () => clips.filter((c) => c.out && !c.pmv),
   busy: () => !!busy,

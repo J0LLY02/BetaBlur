@@ -36,7 +36,7 @@ export default async ({ page, outDir, base }) => {
   const t = Date.now();
   await page.click('#edit-cancel');
   await page.getByText('Add or remove covers').first().click();
-  ok('closing keeps covers not used yet', await page.locator('.chip').count() === 1 && await page.isEnabled('#edit-save'));
+  ok('closing keeps covers not used yet', await page.locator('#editor .chip').count() === 1 && await page.isEnabled('#edit-save'));
   await page.click('#edit-save');
   await idle();
   const m = await page.evaluate(() => window.__clips[0].manual[0]);
