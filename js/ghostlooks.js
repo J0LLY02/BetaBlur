@@ -4,7 +4,7 @@
 import { VideoSampleSink } from '../lib/mediabunny/mediabunny.min.mjs';
 import { apart, createKeeper, createRoom, mendBodies, tinyOf } from './body.js';
 import { settled } from './covers.js';
-import { note, steady } from './steady.js';
+import { bareBelly, note, steady } from './steady.js';
 import { between, greys } from './motion.js';
 
 const N = 256;
@@ -94,6 +94,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
   const finish = (f) => {
     while (near < data.frames.length - 1 && Math.abs(data.frames[near + 1].t - f.t) <= Math.abs(data.frames[near].t - f.t)) near++;
     const body = keep(f, seen[near].dets);
+    bareBelly(f.px, f.person, f.head, body, seen[near].dets);
     body.seen = note(f.px, f.person, f.head, f.skin, seen[near].dets);
     bodies.push({ t: f.t, ...body });
     if (f.view) room.add(f.view, body);

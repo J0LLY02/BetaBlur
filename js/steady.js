@@ -39,6 +39,62 @@ function skinColoured(px, skin) {
   return like;
 }
 
+/** Marks a spot of a look as her skin. */
+function markSkin({ skin, p, w, h }, at) {
+  skin[at] = (13 << 4) | (skin[at] & 15);
+  const k = Math.floor((Math.floor(at / N) + 0.5) / N * h) * w + Math.floor(((at % N) + 0.5) / N * w);
+  if (p[k] >> 4 < 13) p[k] = (13 << 4) | (p[k] & 15);
+}
+
+const BELLY = LABELS.indexOf('BELLY_EXPOSED');
+const NO_BELLY = LABELS.indexOf('BELLY_COVERED');
+/**
+ * A pale belly is sometimes taken for clothes by the outline, while the parts are found by another model that sees
+ * it is bare. Then what has the colour of the middle of it, and joins up with it, is skin too.
+ */
+export function bareBelly(px, person, head, look, dets) {
+  const d = dets.filter((o) => o.c === BELLY && o.s >= 0.45).sort((a, b) => b.s - a.s)[0];
+  if (!d || dets.some((o) => o.c === NO_BELLY && o.s * 1.3 > d.s)) return;
+  const x0 = cell(d.x); const x1 = cell(d.x + d.w); const y0 = cell(d.y); const y1 = cell(d.y + d.h);
+  const middle = [[], [], []];
+  for (let y = cell(d.y + d.h * 0.25); y <= cell(d.y + d.h * 0.75); y += 2) {
+    for (let x = cell(d.x + d.w * 0.25); x <= cell(d.x + d.w * 0.75); x += 2) for (let k = 0; k < 3; k++) middle[k].push(px[(y * N + x) * 4 + k]);
+  }
+  const [r, g, b] = middle.map((v) => v.sort((p, q) => p - q)[v.length >> 1]);
+  const all = r + g + b;
+  if (all < 60) return; // too dark to tell
+  // Above and below the box too, up to her clothes, but there only where someone is.
+  const reach = [cell(d.x - d.w * 0.3), cell(d.x + d.w * 1.3), cell(d.y - d.h * 0.8), cell(d.y + d.h * 1.6)];
+  let her = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (person[y * N + x] > 0.5) her++;
+  const found = her > (x1 - x0 + 1) * (y1 - y0 + 1) * 0.5; // if she is missed altogether, only the box can be trusted
+  const done = new Uint8Array(N * N);
+  for (const o of dets) { // never into what she wears
+    if (o.s < 0.25 || !KINDS.some(([clothed]) => clothed === o.c)) continue;
+    for (let y = cell(o.y); y <= cell(o.y + o.h); y++) done.fill(1, y * N + cell(o.x), y * N + cell(o.x + o.w) + 1);
+  }
+  const todo = [];
+  const go = (x, y) => {
+    if (x < reach[0] || x > reach[1] || y < reach[2] || y > reach[3]) return;
+    const i = y * N + x;
+    if (done[i]) return;
+    done[i] = 1;
+    const t = px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2];
+    const light = t / all;
+    const deep = Math.max(0, 0.9 - light) * 0.2;
+    if (light < 0.4 || light > 1.5 || Math.abs(px[i * 4] / t - r / all) > 0.035 + deep || Math.abs(px[i * 4 + 1] / t - g / all) > 0.025 + deep / 2) return;
+    if (head[i] > 0.3 || (person[i] < 0.5 && (found || x < x0 || x > x1 || y < y0 || y > y1))) return;
+    todo.push(i);
+  };
+  for (let y = cell(d.y + d.h * 0.35); y <= cell(d.y + d.h * 0.65); y++) for (let x = cell(d.x + d.w * 0.35); x <= cell(d.x + d.w * 0.65); x++) go(x, y);
+  for (let k = 0; k < todo.length; k++) {
+    const x = todo[k] % N;
+    const y = (todo[k] - x) / N;
+    go(x + 1, y); go(x - 1, y); go(x, y + 1); go(x, y - 1);
+  }
+  for (const i of todo) if (look.skin[i] >> 4 < 13) markSkin(look, i);
+}
+
 const cell = (v) => Math.max(0, Math.min(N - 1, Math.floor(v * N)));
 
 /** What `steady` needs to remember of one look: shaded skin, and her clothes. */
@@ -91,14 +147,7 @@ function fillGaps(bodies) {
     });
     return look.seen.lost.filter((at) => near.every((list) => list.some((skin) => skin[at] >> 4 > 8)));
   });
-  bodies.forEach((look, i) => {
-    const { skin, p, w, h } = look;
-    for (const at of change[i]) {
-      skin[at] = (13 << 4) | (skin[at] & 15);
-      const k = Math.floor((Math.floor(at / N) + 0.5) / N * h) * w + Math.floor(((at % N) + 0.5) / N * w);
-      if (p[k] >> 4 < 13) p[k] = (13 << 4) | (p[k] & 15);
-    }
-  });
+  bodies.forEach((look, i) => { for (const at of change[i]) markSkin(look, at); });
 }
 
 /** Clothes taken for skin in a look or two go back to how they were in the looks around, moved along with her. */

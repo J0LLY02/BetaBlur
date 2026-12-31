@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LABELS, leaveClothes } from '../js/covers.js';
 import { glassAt, isCut } from '../js/body.js';
-import { note, steady } from '../js/steady.js';
+import { bareBelly, note, steady } from '../js/steady.js';
 
 const N = 256;
 const id = (name) => LABELS.indexOf(name);
@@ -95,4 +95,19 @@ test('a fast arm is not a cut', () => {
   const other = room.map((v, i) => 40 + (15 - (i % 16)) * 12);
   assert.equal(isCut(room, arm), false);
   assert.equal(isCut(room, other), true);
+});
+
+test('a pale belly taken for clothes is skin when the parts say it is bare, up to the clothes', () => {
+  const px = new Uint8ClampedArray(N * N * 4);
+  for (let k = 0; k < N * N; k++) px.set(k / N / N > 0.7 ? [30, 35, 70, 255] : [235, 205, 192, 255], k * 4);
+  const belly = { s: 0.8, x: 0.4, y: 0.5, w: 0.2, h: 0.15 };
+  const look = () => ({ skin: new Uint8Array(N * N).fill(16), p: new Uint8Array(64 * 64), w: 64, h: 64 });
+  const bare = look();
+  bareBelly(px, new Float32Array(N * N).fill(1), new Float32Array(N * N), bare, [{ c: id('BELLY_EXPOSED'), ...belly }]);
+  assert.equal(bare.skin[at(0.5, 0.57)] >> 4, 13);
+  assert.equal(bare.skin[at(0.5, 0.45)] >> 4, 13); // her ribs
+  assert.equal(bare.skin[at(0.5, 0.72)] >> 4, 1); // a dark bikini
+  const top = look();
+  bareBelly(px, new Float32Array(N * N).fill(1), new Float32Array(N * N), top, [{ c: id('BELLY_COVERED'), ...belly }]);
+  assert.equal(top.skin[at(0.5, 0.57)] >> 4, 1);
 });
