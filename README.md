@@ -44,7 +44,8 @@ For a video over 90 seconds, choose **Cover all of it** or **Pick a part**. On a
 | `lib/ort/` | onnxruntime-web 1.31.1 (MIT): graphics chip, eye finder, and older versions of Chrome |
 | `lib/mediabunny/` | mediabunny 1.66.8 (MPL-2.0), source at https://github.com/Vanilagy/mediabunny |
 | `lib/aac-encoder/` | @mediabunny/aac-encoder 1.66.8 (MPL-2.0, with FFmpeg licences inside). Its import path was changed to point at `lib/mediabunny/`. |
-| `tests/` | `node --test tests/*.test.mjs`, and `tests/browser.mjs` for real Chrome runs |
+| `tests/` | `node --test tests/*.test.mjs`, and `tests/browser.mjs` for real Chrome runs. `tests/clips.py` makes safe test clips and `tests/all.sh` runs everything with them. |
+| `docs/HANDOVER.md` | Read this first: the rules, how to test, known weak spots and what is next |
 
 Change the version in `sw.js` whenever something in `lib/`, `models/` or `icons/` changes. Never commit video clips.
 
