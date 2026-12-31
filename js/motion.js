@@ -24,6 +24,24 @@ export function greys(px) {
   return { big, small, least: half(small, new Float32Array(32 * 32), 32) };
 }
 
+/** Whether something as big as a hand is somewhere else in the second of two 256 x 256 pictures. */
+export function rushed(a, b) {
+  let cells = 0;
+  for (let y = 0; y < N; y += CELL) {
+    for (let x = 0; x < N; x += CELL) {
+      let same = 0;
+      for (let j = 1; j < CELL && same < 3; j += 2) {
+        for (let i = 1; i < CELL; i += 2) {
+          const k = ((y + j) * N + x + i) * 4;
+          if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) < 70) same++;
+        }
+      }
+      if (same < 3 && ++cells >= 5) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * One size of picture ready for comparing: with `pad` more pixels like the outermost ones on every side,
  * and for every spot the sum of the part x part pixels from there on.

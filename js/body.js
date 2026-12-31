@@ -361,6 +361,18 @@ function fastSpots(a, b) {
   fastOnes.set(a, { b, spots });
   return spots;
 }
+/** Whether her skin is somewhere else altogether in the second look, as when an arm flies past: then neither shows where it was in between. */
+export function jumped(a, b) {
+  let squares = 0;
+  for (let y = 0; y < N; y += 4) {
+    for (let x = 0; x < N; x += 4) {
+      let n = 0;
+      for (let j = y; j < y + 4; j++) for (let i = j * N + x, end = i + 4; i < end; i++) if (Math.abs((a.skin[i] >> 4) - (b.skin[i] >> 4)) > 7) n++;
+      if (n >= 14 && ++squares > 240) return true; // measured: dancing stays below, arms that were missed are above 290
+    }
+  }
+  return false;
+}
 const BY_COLOUR = 28; // for glass.js: hide what is skin-coloured here, but not the room
 const IN_BOX = 40; // the same in a box round a part: even if the room is that colour too
 /**
