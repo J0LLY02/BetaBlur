@@ -246,7 +246,7 @@ async function findGlass(file, data, report, check, range = undefined) {
     const { followed, ...looks } = await ghostLooks({ ...opened, data, pool, check, range, progress: (p) => report('body', p) });
     const who = Object.entries(pool.stats).map(([name, { n, ms }]) => `${name} ${n} at ${Math.round(ms / n)} ms`);
     trouble ||= pool.trouble;
-    looks.note = `${[...who, `worked out ${followed}`, ...(trouble ? [`graphics chip: ${trouble}`] : [])].join(', ')}, ${((performance.now() - began) / 1000).toFixed(1)} s`;
+    looks.note = `${[...who, `worked out ${followed}`, looks.room ? 'still camera' : 'moving camera', ...(trouble ? [`graphics chip: ${trouble}`] : [])].join(', ')}, ${((performance.now() - began) / 1000).toFixed(1)} s`;
     (data.looks ??= {}).glass = looks;
   } catch (e) {
     check();

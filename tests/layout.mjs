@@ -26,7 +26,7 @@ await go('favourites','favs');await shot('favs');await go('people','people');awa
 await go('looks','looks');await p.fill('#look-name','My favourite look for long evening clips');await p.click('#look-add button');await p.waitForTimeout(100);await go('looks','looks2');await go('unlook','unlook');
 await go('reverse','rev');await p.click('label:has(#reverse)');await audit('rev on');await shot('reverse');await p.click('label:has(#reverse)');
 for(const v of ['black','solid','glass','pixelate']){await go('style','style');await p.click(`#style label:has([value=${v}])`);await audit('style '+v);if(v==='black')await shot('words')}
-for(const g of ['kinds','best','settings','parts','clothed','tuning','find','button','download','link','backup','background','pmv','add'])await go(g,g);
+for(const g of ['kinds','best','settings','parts','clothed','tuning','find','button','download','link','backup','timings','background','pmv','add'])await go(g,g);
 await go('','cover');await p.setInputFiles('#files',[clip,clip2]);await p.waitForFunction(()=>window.__clips.length===2&&window.__clips.every(c=>c.info||c.state==='long'));await audit('clips');await shot('clips');
 if(label!=='side'){await p.tap('#go');await p.waitForTimeout(500);await audit('busy');await shot('busy');await p.waitForFunction(()=>window.__clips[0].out&&!document.querySelector('#go').classList.contains('stop'),null,{timeout:60000});await p.waitForTimeout(300);await audit('done');await shot('done');
 const id=await p.evaluate(()=>window.__clips[0].id);await go('clip/'+id,'clip');await go('own/'+id,'own');await go('trim/'+id,'trim');await shot('trim');await go('copy/'+id,'copy');

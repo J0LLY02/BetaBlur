@@ -2,7 +2,7 @@
 // working out where covers go. No browser features, so it can be unit tested.
 // All boxes are fractions of the upright picture (0..1), as {x, y, w, h}.
 
-import { GLASS, JUMP, apart, bodyAt, glassAt, openRoom, roomFrom, sideOfCut, tinyOf } from './body.js';
+import { GLASS, JUMP, apart, backdropAt, bodyAt, glassAt, openRoom, roomFrom, sideOfCut, tinyOf } from './body.js';
 import { createGlass } from './glass.js';
 import { settleMen } from './men.js';
 import { cutsIn, shotAt } from './shots.js';
@@ -720,7 +720,7 @@ const HEAD_PARTS = ['eyes', 'face'];
 const rooms = new WeakMap(); // room -> canvas
 
 /** What the glass shows: the room behind her, or a soft guess at it. */
-function roomPicture(ctx, W, H, plan, t, small) {
+function roomPicture(ctx, W, H, plan, t, small, side) {
   if (plan.room) {
     let c = rooms.get(plan.room);
     if (!c) {
@@ -730,6 +730,13 @@ function roomPicture(ctx, W, H, plan, t, small) {
       rooms.set(plan.room, c);
     }
     return c;
+  }
+  const back = backdropAt(plan.bodies, t, side);
+  if (back) {
+    small.canvas.width = back.w;
+    small.canvas.height = back.h;
+    small.putImageData(rgbPicture(back.rgb, back.w, back.h), 0, 0);
+    return small.canvas;
   }
   let near = plan.bodies[0];
   for (const b of plan.bodies) if (Math.abs(b.t - t) < Math.abs(near.t - t)) near = b;
@@ -770,7 +777,7 @@ function paintGlass(ctx, W, H, plan, live, t, settings, brushes, shot) {
   });
   for (const b of boxes) b.hide = DRESSY[b.part];
   const where = glassAt(plan.bodies, t, { head: false, men: settings.men, boxes, side });
-  const room = roomPicture(before, W, H, plan, t, small); // drawn on `small`, so after the look at it above
+  const room = roomPicture(before, W, H, plan, t, small, side); // drawn on `small`, so after the look at it above
   for (const m of live) {
     layer.canvas.width = GLASS; // also clears it
     layer.canvas.height = GLASS;

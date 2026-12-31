@@ -373,6 +373,15 @@ export function jumped(a, b) {
   }
   return false;
 }
+/** Puts back into `half` the skin that the looks on both sides of it, `a` and `b`, saw. */
+export function sureOf(a, half, b) {
+  const { skin, person } = half;
+  for (let i = 0; i < skin.length; i++) {
+    const both = Math.min(a.skin[i] >> 4, b.skin[i] >> 4);
+    if (both > skin[i] >> 4) { skin[i] = (both << 4) | (skin[i] & 15); person[i] = Math.max(person[i], Math.min(a.person[i], b.person[i])); }
+  }
+  return half;
+}
 const BY_COLOUR = 28; // for glass.js: hide what is skin-coloured here, but not the room
 const IN_BOX = 40; // the same in a box round a part: even if the room is that colour too
 /**
@@ -394,25 +403,35 @@ export function glassAt(bodies, t, { head: keepHead, men, boxes, side = null }) 
   while (to < bodies.length - 1 && to < before + 2 && !bodies[to + 1].cut) to++;
   for (let j = from; j <= to; j++) {
     const weight = Math.exp(-(((bodies[j].t - t) / gap) ** 2) * 2.2); // mostly the nearest look, so it keeps up with her
-    used.push([bodies[j], weight / 15]);
+    used.push([bodies[j].skin, weight / 15]);
     total += weight;
   }
+  while (used.length < 4) used.push([used[0][0], 0]); // always four: this runs for every frame, so it has to be quick
+  const [[s0, w0], [s1, w1], [s2, w2], [s3, w3]] = used;
   const out = new Uint8Array(N * N * 4);
   const { w, h, him } = bodies[k];
   const near = [bodies[k], bodies[next]];
+  const p0 = near[0].p;
+  const p1 = near[1].p;
+  const across = new Int32Array(N);
+  for (let x = 0; x < N; x++) across[x] = Math.floor(((x + 0.5) / N) * w);
   for (let y = 0; y < N; y++) {
     const row = (N - 1 - y) * N;
     const Y = Math.floor(((y + 0.5) / N) * h) * w;
     for (let x = 0; x < N; x++) {
       const i = y * N + x;
       const j = (row + x) * 4;
-      const at = Y + Math.floor(((x + 0.5) / N) * w);
-      out[j + 3] = Math.max(near[0].p[at], near[1].p[at]) | 15;
-      if (out[j + 3] === 15) out[j + 3] = 0;
+      const at = Y + across[x];
+      const who = (p0[at] > p1[at] ? p0[at] : p1[at]) | 15;
+      if (who !== 15) out[j + 3] = who;
       if (men && him?.[at]) { out[j + 2] = 255; continue; }
-      let v = 0;
-      let face = 0;
-      for (const [b, weight] of used) { v += (b.skin[i] >> 4) * weight; face += (b.skin[i] & 15) * weight; }
+      const a = s0[i];
+      const b = s1[i];
+      const c = s2[i];
+      const d = s3[i];
+      if (!(a | b | c | d)) continue;
+      const v = (a >> 4) * w0 + (b >> 4) * w1 + (c >> 4) * w2 + (d >> 4) * w3;
+      const face = (a & 15) * w0 + (b & 15) * w1 + (c & 15) * w2 + (d & 15) * w3;
       out[j] = Math.min(255, ((keepHead ? v : v + face) / total) * 255);
       out[j + 2] = keepHead ? Math.min(255, (face / total) * 255) : face > total * 0.5 ? 40 : 0; // 40: a face, for glass.js
     }
@@ -593,6 +612,59 @@ export function roomFrom(px, w, h, open) {
   const rgb = new Float32Array(w * h * 3);
   for (let i = 0; i < w * h; i++) if (open[i]) for (let k = 0; k < 3; k++) rgb[i * 3 + k] = px[i * 4 + k];
   return Uint8ClampedArray.from(fillIn(rgb, open, w, h));
+}
+
+const SOFT = 96; // long side of a guessed room: it is only seen bent, through glass
+/** A small copy of a look's picture (N x N, squashed), for guessing the room from later. */
+export function sceneOf(px, width, height) {
+  const k = SOFT / Math.max(width, height);
+  const w = Math.max(8, Math.round(width * k));
+  const h = Math.max(8, Math.round(height * k));
+  const out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.floor((y / h) * N);
+    const y1 = Math.max(y0 + 1, Math.floor(((y + 1) / h) * N));
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.floor((x / w) * N);
+      const x1 = Math.max(x0 + 1, Math.floor(((x + 1) / w) * N));
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const at = (j * N + i) * 4; r += px[at]; g += px[at + 1]; b += px[at + 2]; }
+      const n = (y1 - y0) * (x1 - x0);
+      out.set([r / n, g / n, b / n, 255], (y * w + x) * 4);
+    }
+  }
+  return { w, h, px: out };
+}
+const guesses = new WeakMap(); // look -> the room behind her in it
+const guess = (body) => {
+  let rgb = guesses.get(body);
+  if (!rgb) {
+    const { w, h, px } = body.scene;
+    rgb = roomFrom(px, w, h, openRoom(body, w, h, 7));
+    guesses.set(body, rgb);
+  }
+  return rgb;
+};
+/**
+ * The room at time t where the camera moves: { w, h, rgb }, evenly from one look's to the next's.
+ * Fetching each frame from the graphics chip for this made it wait. `side`: as from sideOfCut.
+ * null if the looks have no pictures.
+ */
+export function backdropAt(bodies, t, side = null) {
+  const k = side ?? lookAt(bodies, t);
+  const a = bodies[k];
+  if (!a.scene) return null;
+  const { w, h } = a.scene;
+  const b = side === null ? bodies[k + 1] : null;
+  const share = b?.scene && !b.cut ? Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t))) : 0;
+  if (!(share > 0)) return { w, h, rgb: guess(a) };
+  const from = guess(a);
+  const to = guess(b);
+  const rgb = new Uint8ClampedArray(from.length);
+  for (let i = 0; i < rgb.length; i++) rgb[i] = from[i] + (to[i] - from[i]) * share;
+  return { w, h, rgb };
 }
 
 const smooth = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };

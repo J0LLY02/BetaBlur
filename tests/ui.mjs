@@ -5,6 +5,11 @@ export default async ({ page, outDir, base }) => {
   const shot = (n, o = {}) => page.screenshot({ path: path.join(outDir, `${n}.png`), ...o });
   const idle = () => page.waitForFunction(() => document.querySelector('#go').textContent !== 'Stop', null, { timeout: 90000 });
   await shot('done', { fullPage: true });
+  await page.evaluate(() => { location.hash = '#timings'; });
+  await page.waitForSelector('#timings-list .row');
+  ok('its timing is kept', /took/.test(await page.textContent('#timings-list')) && await page.isVisible('#timings-copy button') && await page.isHidden('#timings-none'), await page.textContent('#timings-list'));
+  await shot('timings');
+  await page.goBack();
 
   // Draw a box over something, limit it in time, export again.
   await page.locator('li .more').first().click();

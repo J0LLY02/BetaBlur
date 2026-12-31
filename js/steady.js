@@ -113,13 +113,13 @@ export function otherColour(px, skin, dets) {
   if (!worn.length) return;
   const inside = (x, y) => worn.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
   const hers = [[], [], []];
-  for (let y = 0; y < N; y += 2) {
-    for (let x = 0; x < N; x += 2) {
+  for (let y = 0; y < N; y += 4) {
+    for (let x = 0; x < N; x += 4) {
       const i = y * N + x;
       if (Math.max(skin[i] >> 4, skin[i] & 15) >= 13 && !inside(x, y)) for (let k = 0; k < 3; k++) hers[k].push(px[i * 4 + k]);
     }
   }
-  if (hers[0].length < 200) return;
+  if (hers[0].length < 50) return;
   const [r, g, b] = hers.map((v) => v.sort((p, q) => p - q)[v.length >> 1] + 5);
   for (const [x0, y0, x1, y1] of worn) {
     const spots = [];
@@ -133,7 +133,12 @@ export function otherColour(px, skin, dets) {
       }
     }
     // A few spots may be skin in coloured light. A whole cup is not.
-    if (spots.length > 300) for (const i of spots) skin[i] = 16 | (skin[i] & 15);
+    if (spots.length <= 300) continue;
+    const all = new Float32Array(N * N);
+    for (const i of spots) all[i] = 1;
+    // Not right up to its edge: the skin beside it would show.
+    const deep = spread(all, N, N, 3);
+    for (const i of spots) if (deep[i] > 0.97) skin[i] = 16 | (skin[i] & 15);
   }
 }
 

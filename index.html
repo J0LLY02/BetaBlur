@@ -35,6 +35,7 @@
 <div id="progress" hidden>
   <div class="track"><div id="fill"></div></div>
   <p><span id="stage"></span><span id="percent"></span></p>
+  <p id="left" class="hint"></p>
 </div>
 <header>
   <button id="back" aria-label="Back" hidden></button>
@@ -378,10 +379,19 @@
   <div class="rows">
     <a class="row" href="#background">Working in the background</a>
     <a class="row" href="#backup">Favourites backup</a>
+    <a class="row" href="#timings">Timings</a>
     <button id="install" class="row" hidden>Add to home screen</button>
   </div>
   <div class="rows"><button id="reset" class="row danger">Reset settings</button></div>
   <p class="hint">Betablur V<span id="version"></span></p>
+</section>
+
+<section data-page="timings" data-title="Timings" data-up="settings" hidden>
+  <p class="hint">How long your last 20 clips took. It doesn't keep their names or what is in them.</p>
+  <p id="timings-none" class="hint">Nothing yet. Make a clip and it shows up here.</p>
+  <div id="timings-copy"></div>
+  <div id="timings-list" class="rows"></div>
+  <div class="rows"><button id="timings-clear" class="row danger">Clear</button></div>
 </section>
 
 <section data-page="parts" data-clip data-title="What to cover" data-up="settings" hidden>
