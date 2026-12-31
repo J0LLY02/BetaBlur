@@ -6,7 +6,7 @@
   "minimum_chrome_version": "120",
   "icons": { "192": "icon.png" },
   "permissions": ["scripting"],
-  "host_permissions": ["https://j0lly02.github.io/betablur/*"],
+  "host_permissions": ["https://j0lly02.github.io/BetaBlur/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     { "matches": ["https://www.redgifs.com/*"], "js": ["redgifs.js", "send.js"], "run_at": "document_idle" }

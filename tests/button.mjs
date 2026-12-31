@@ -144,8 +144,8 @@ const mark = await p.evaluate(() => navigator.clipboard.readText());
 ok('the bookmark is copied, short and on one line', mark.startsWith('javascript:') && !/[\r\n%]/.test(mark) && mark.length < 300, `${mark.length} letters`);
 // Everything it loads comes from the real address, which serves this copy here.
 let away = false;
-await small.route(/j0lly02\.github\.io/, (r) => (away ? r.abort() : r.fulfill({ path: path.join(root, new URL(r.request().url()).pathname.replace('/betablur/', '')), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } })));
-const real = mark.replace(base, 'https://j0lly02.github.io/betablur/');
+await small.route(/j0lly02\.github\.io/, (r) => (away ? r.abort() : r.fulfill({ path: path.join(root, new URL(r.request().url()).pathname.replace('/BetaBlur/', '')), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } })));
+const real = mark.replace(base, 'https://j0lly02.github.io/BetaBlur/');
 await p.goto('https://www.redgifs.com/watch/somePhoneClip');
 await p.evaluate(() => {
   window.shared = [];
