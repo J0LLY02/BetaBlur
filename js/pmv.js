@@ -6,12 +6,11 @@ let added = [];
 let song = null;
 
 /** `clips()` gives the finished clips, `make(ask)` starts; ask() then says what to join. */
-export function setUpPmv({ clips, busy, make }) {
+export function setUpPmv({ clips, make }) {
   const all = () => [...clips(), ...added];
   const nameOf = (p) => (p instanceof File ? p : p.file).name || 'Shared clip';
   const tidyUp = () => { picks = picks.filter((p) => all().includes(p)); };
   onPage('pmv', () => {
-    if (busy()) return false;
     tidyUp();
     $('pmv-list').replaceChildren(...all().map((p) => {
       const n = picks.indexOf(p) + 1;
@@ -34,7 +33,7 @@ export function setUpPmv({ clips, busy, make }) {
   };
   onPage('music', () => {
     tidyUp();
-    if (!picks.length || busy()) return false;
+    if (!picks.length) return false;
     $('pmv-song').textContent = song?.name || '';
     $('pmv-keep-row').hidden = !song;
     $('pmv-go').textContent = song ? 'Make my PMV' : 'Make it without music';

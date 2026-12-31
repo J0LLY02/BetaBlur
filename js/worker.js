@@ -1,6 +1,6 @@
 // Does all the heavy work off the main thread, one frame at a time.
 import {
-  ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output,
+  ALL_FORMATS, BlobSource, BufferTarget, CanvasSink, Conversion, Input, Mp4OutputFormat, Output,
   Quality, StreamTarget, VideoSampleSink, canEncodeAudio, canEncodeVideo,
 } from '../lib/mediabunny/mediabunny.min.mjs';
 import { createBodyFinder, createGpuReader, createKeeper, mendBodies, sameLook } from './body.js';
@@ -21,6 +21,7 @@ let detector = null;
 let crew = null; // helpers, for phones without a usable graphics chip
 let bodyFinder = null;
 let stopping = false;
+let making = 0; // clips being made, or about to be
 let conversion = null;
 let hidden = false; // is the page in the background now?
 let wasHidden = false; // has it been, since this clip started?
@@ -381,8 +382,9 @@ async function outline({ id, picture, points, tap, grow }) {
 
 async function followOne({ id, clip, file, mark }) {
   let sent = 0;
+  if (!making) stopping = false;
   try {
-    await alone(clip, () => followMarks(file, { fps: scans.get(clip)?.fps || 30 }, [mark], (_, p) => {
+    await (making ? (_, fn) => fn() : alone)(clip, () => followMarks(file, { fps: scans.get(clip)?.fps || 30 }, [mark], (_, p) => {
       if (performance.now() - sent < 100) return;
       sent = performance.now();
       postMessage({ type: 'following', id, p });
@@ -391,6 +393,37 @@ async function followOne({ id, clip, file, mark }) {
   } catch (e) {
     postMessage({ type: 'outlined', id, error: describe(e, 'following') });
   }
+}
+
+/** Is there nothing much to see in it? */
+function isBlank(canvas) {
+  const small = new OffscreenCanvas(16, 16).getContext('2d', { willReadFrequently: true });
+  small.drawImage(canvas, 0, 0, 16, 16);
+  const px = small.getImageData(0, 0, 16, 16).data;
+  let low = 255;
+  let high = 0;
+  for (let i = 0; i < px.length; i += 4) { const v = (px[i] + px[i + 1] + px[i + 2]) / 3; low = Math.min(low, v); high = Math.max(high, v); }
+  return high - low < 40;
+}
+/** A small picture from a clip, to tell it from the others. Without one, its name has to do. */
+async function pictureOf({ id, file }) {
+  let input;
+  let picture = null;
+  try {
+    const clip = await open(file, true);
+    ({ input } = clip);
+    const first = await input.getFirstTimestamp([clip.track]);
+    const sink = new CanvasSink(clip.track, { width: 216, height: 288, fit: 'cover', poolSize: 1 });
+    for (const share of [0.3, 0.6, 0.1]) { // some parts are black
+      const seen = await sink.getCanvas(first + clip.info.duration * share);
+      if (!seen) continue;
+      picture = await seen.canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+      if (!isBlank(seen.canvas)) break;
+    }
+  } catch { /* its name has to do */ } finally {
+    input?.dispose();
+  }
+  postMessage({ type: 'picture', id, picture });
 }
 
 async function makeTarget(id) {
@@ -701,6 +734,8 @@ async function run({ id, file, settings, manual, full, pmv, lean }) {
   } catch (e) {
     if (stopping) postMessage({ type: 'stopped', id });
     else postMessage({ type: 'error', id, error: describe(e, stage) });
+  } finally {
+    making--;
   }
 }
 
@@ -739,7 +774,11 @@ function describe(e, stage) {
   };
 }
 
-let queue = Promise.resolve();
+let queue = Promise.resolve(); // what needs the detector, one at a time
+let side = Promise.resolve(); // small jobs that can be done while a clip is being made
+let pictures = Promise.resolve();
+/** Straight away if a clip is being made, as that can take minutes. Otherwise in turn with the rest. */
+const soon = (fn) => { if (making) side = side.then(fn); else queue = queue.then(fn); };
 onmessage = ({ data: m }) => {
   if (m.type === 'stop') {
     stopping = true;
@@ -772,14 +811,14 @@ onmessage = ({ data: m }) => {
       input.dispose();
       const long = info.duration > MAX_SECONDS + 1;
       postMessage({ type: 'probed', id: m.id, info, long, begun: long ? await begun(m.file, info.duration) : null });
+      pictures = pictures.then(() => pictureOf(m));
     }, (e) => postMessage({ type: 'error', id: m.id, error: describe(e, 'opening') }));
   } else if (m.type === 'cut') {
-    queue = queue.then(() => cut(m));
+    side = side.then(() => cut(m));
   } else if (m.type === 'outline') {
-    queue = queue.then(() => alone(null, () => outline(m)));
+    soon(() => (making ? outline(m) : alone(null, () => outline(m))));
   } else if (m.type === 'follow') {
-    stopping = false;
-    queue = queue.then(() => followOne(m));
+    soon(() => followOne(m));
   } else if (m.type === 'warm') {
     getDetector().catch(() => {}); // reported when it is really needed
   } else if (m.type === 'prepare') {
@@ -787,6 +826,7 @@ onmessage = ({ data: m }) => {
     lookEarly();
   } else if (m.type === 'run') {
     stopping = false;
+    making++;
     queue = queue.then(() => run(m));
   }
 };
