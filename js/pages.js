@@ -81,8 +81,8 @@ addEventListener('hashchange', showPage);
 
 // ---------- short messages at the bottom ----------
 let timer = 0;
-/** `undo`: what to do if they change their mind. */
-export function say(text, undo) {
+/** `undo`: what to do if they change their mind. `stay`: until something else is said. */
+export function say(text, undo, stay = false) {
   clearTimeout(timer);
   $('says').replaceChildren();
   if (!text) return;
@@ -92,5 +92,5 @@ export function say(text, undo) {
     b.onclick = () => { say(''); undo(); };
     $('says').append(b);
   }
-  timer = setTimeout(() => say(''), undo ? 12000 : 6000);
+  if (!stay) timer = setTimeout(() => say(''), undo ? 12000 : 6000);
 }
