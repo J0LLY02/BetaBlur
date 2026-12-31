@@ -2,7 +2,7 @@
 // phone looks at the same time, and frames where little happens are worked out from
 // their neighbours (motion.js) instead of being looked at.
 import { VideoSampleSink } from '../lib/mediabunny/mediabunny.min.mjs';
-import { apart, createKeeper, createRoom, jumped, mendBodies, tinyOf } from './body.js';
+import { apart, createKeeper, createRoom, jumped, mendBodies, sceneOf, sureOf, tinyOf } from './body.js';
 import { settled } from './covers.js';
 import { bareBelly, note, otherColour, steady } from './steady.js';
 import { between, greys, rushed } from './motion.js';
@@ -97,7 +97,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     otherColour(f.px, body.skin, seen[near].dets);
     bareBelly(f.px, f.person, f.head, body, seen[near].dets);
     body.seen = note(f.px, f.person, f.head, f.skin, seen[near].dets);
-    bodies.push({ t: f.t, ...body });
+    bodies.push({ t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) });
     if (f.view) room.add(f.view, body);
     held--;
     progress(Math.min(1, (f.t - range[0]) / (ends - range[0])));
@@ -122,7 +122,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
         if (lost * 2 >= list.length) { rest = pause; pause = Math.min(32, pause * 2); }
       } else if (list.length) { most = Math.min(4, most + 1); pause = 4; }
       for (const g of list) finish(g);
-      if (skipped && jumped(from, f)) finish(Object.assign(skipped, await pool.look(skipped.px), { real: true }));
+      if (skipped && jumped(from, f)) finish(Object.assign(skipped, sureOf(from, await pool.look(skipped.px), f), { real: true }));
       else if (skipped) held--;
       finish(f);
       // Only the newest look is needed again.
@@ -177,5 +177,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     middle?.close();
     wrong ??= new Error('Outlines stopped');
   }
-  return { bodies: steady(mendBodies(bodies)), room: room.finish(), followed };
+  const still = room.finish();
+  if (still) for (const b of bodies) delete b.scene; // only needed where the camera moves
+  return { bodies: steady(mendBodies(bodies)), room: still, followed };
 }

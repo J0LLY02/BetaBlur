@@ -11,12 +11,16 @@ export default async ({ page }) => {
   ok('one button for all', (await page.textContent('#go')) === 'Cover all 2', await page.textContent('#go'));
   ok('offers to save each', await page.isVisible('#auto-row') && await page.isChecked('#auto'));
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+  await page.evaluate(() => { window.__said = []; new MutationObserver(() => window.__said.push(document.querySelector('#left').textContent)).observe(document.querySelector('#left'), { childList: true }); });
   await page.click('#go');
   await page.setInputFiles('#files', [LATE]);
+  if (process.env.SHOT) { await page.waitForTimeout(4000); await page.screenshot({ path: process.env.SHOT.replace('.png', '1.png') }); }
   await page.waitForFunction(() => !document.querySelector('#batch').hidden, null, { timeout: 95000 });
   ok('all covered, long and late ones too', (await states()).every((s) => s === 'done') && (await states()).length === 4, String(await states()));
   await page.waitForTimeout(500);
   ok('each saved by itself', saved.length === 3, saved.join(', '));
+  const said = await page.evaluate(() => window.__said);
+  ok('said how long was left', said.some((t) => /^About \d+ (seconds|minutes?) left$/.test(t)) && !said.some((t) => /NaN|Infinity|undefined/.test(t)), said.join(' > '));
   ok('says how it went', /^3 of 3 clips covered and saved/.test(await page.textContent('#batch')), await page.textContent('#batch'));
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '2.png') });
 };

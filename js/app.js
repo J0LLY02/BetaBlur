@@ -6,14 +6,16 @@ import { isPhone } from './device.js';
 import { sameDoubt } from './doubts.js';
 import { openEditor } from './editor.js';
 import { addFavourites, isFavourite, posterOf } from './favourites.js';
+import { createLeft, inWords } from './left.js';
 import { addLinks, isClip, isOn, isRedgifs, linksIn, setLinks, waiting } from './links.js';
 import { setUpLooks } from './looks.js';
 import { $, el, go, goBack, goHome, here, linkTo, onPage, refreshPage, say, showPage } from './pages.js';
 import { setUpPmv } from './pmv.js';
 import { forgetPost, postLink, setUpPosts } from './posting.js';
+import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.2.1';
+export const VERSION = '1.2.2';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -35,20 +37,20 @@ const phoneFacts = () => [
   `memory: ${navigator.deviceMemory || '?'} GB, cores: ${navigator.hardwareConcurrency || '?'}, graphics: ${navigator.gpu ? 'WebGPU' : 'no WebGPU'}`,
 ];
 /** Where the time went, for finding out what to speed up. Nothing about what the clip shows. */
-function timings(clip, m) {
-  const sec = (ms) => (ms / 1000).toFixed(1);
-  const { all, ...rest } = m.clock;
-  const text = [
-    `Betablur V${VERSION} timings`,
-    `clip: ${m.info.width} x ${m.info.height}, ${m.info.duration.toFixed(1)} s, ${m.count} frames, ${m.info.codec}`,
-    `style: ${clip.asked?.style || settings.style}`,
-    `total: ${sec(all)} s (${Object.entries(rest).map(([k, v]) => `${k} ${sec(v)}`).join(', ')})`,
-    `looked at by: ${m.engine === 'webgpu' ? 'graphics chip' : `main chip, ${m.team || 1} at once`} (graphics chip: ${m.chip})`,
-    ...(m.outlines ? [`outlines by: ${m.outlines}`] : []),
-    ...phoneFacts(),
-  ].join('\n');
+function timings(clip) {
+  const text = [clip.timing.text, ...phoneFacts()].join('\n');
   return copyButton('Copy timings', text, el('pre', { textContent: text }), 'row');
 }
+onPage('timings', () => {
+  const list = readTimings();
+  const text = allTimings(list, phoneFacts());
+  $('timings-none').hidden = list.length > 0;
+  $('timings-copy').replaceChildren(...(list.length ? [copyButton('Copy them all', text, el('pre', { textContent: text }), 'big')] : []));
+  $('timings-list').replaceChildren(...list.map((e) => el('p', { className: 'row' }, el('span', { textContent: e.short }),
+    el('span', { className: 'now', textContent: new Date(e.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }))));
+  $('timings-clear').hidden = !list.length;
+});
+$('timings-clear').onclick = () => { clearTimings(); refreshPage('timings'); };
 function report(title, details, holder = $('alerts')) {
   const text = [
     `Betablur V${VERSION} problem report`,
@@ -253,7 +255,7 @@ document.addEventListener('visibilitychange', () => {
 function run(list) {
   if (busy || !list.length) return;
   const many = list.length > 1;
-  busy = { list, index: 0, many, save: many && $('auto').checked };
+  busy = { list, index: 0, many, save: many && $('auto').checked, left: createLeft(readTimings) };
   $('batch').hidden = true;
   flag.set('1');
   stayAwake();
@@ -279,7 +281,6 @@ function next() {
   takeChecked(clip);
   clip.asked = structuredClone(settingsOf(clip));
   if (clip.full && isPhone && isWhole(clip.asked.style)) clip.asked = { ...structuredClone(pickedFor(clip)), style: 'pixelate', reverse: false }; // it would take a phone hours
-  clip.pace = null;
   clip.began = Date.now();
   worker.postMessage({
     type: 'run', id: clip.id, file: clip.file, settings: clip.full ? { ...clip.asked, background: true } : clip.asked, manual: clip.manual.map((m) => ({ ...m })), full: !!clip.full, lean: busy.list.length > 3,
@@ -326,22 +327,17 @@ function setProgress(stage, p) {
   $('stage').textContent = n > 1 ? `Clip ${busy.index + 1} of ${n}: ${name.toLowerCase()}` : name;
   $('percent').textContent = `${Math.floor(total)}%`;
   const clip = busy.list[busy.index];
-  if (stage === 'long') {
-    clip.reached = p;
-    clip.pace ??= { p, at: Date.now() };
-    const s = (Date.now() - clip.pace.at) / 1000;
-    if (s > 10 && p > clip.pace.p) {
-      const left = ((1 - p) * s) / (p - clip.pace.p) / 60;
-      clip.status.textContent = left < 1 ? 'Working… under a minute left' : `Working… about ${Math.ceil(left)} ${Math.ceil(left) === 1 ? 'minute' : 'minutes'} left`;
-    }
-  }
-  background.say(`${name}: ${Math.floor(total)}%`);
+  if (stage === 'long') clip.reached = p;
+  const words = inWords(busy.left(busy.list.map((c) => ({ length: c.length || c.info?.duration, style: (c === clip && c.asked || settingsOf(c)).style })), busy.index, stage, p));
+  if ($('left').textContent !== words) $('left').textContent = words;
+  background.say(`${name}: ${Math.floor(total)}%. ${words}`);
 }
 
 function stop() {
   if (!busy) return;
   worker.postMessage({ type: 'stop' });
   $('stage').textContent = 'Stopping…';
+  $('left').textContent = '';
 }
 $('go').onclick = () => {
   if (busy) { stop(); return; }
@@ -360,7 +356,7 @@ function onWorker(m) {
   if (m.type === 'outlined') { asked.get(m.id)?.(m); asked.delete(m.id); return; }
   if (m.type === 'cutting') { if (clip) clip.status.textContent = `Trimming… ${Math.floor(m.p * 100)}%`; return; }
   if (m.type === 'cut') { if (clip) trimmed(clip, m); return; }
-  if (m.type === 'waiting') { $('stage').textContent = 'Paused by Android'; background.say('Paused. Open Betablur to carry on.'); return; }
+  if (m.type === 'waiting') { $('stage').textContent = 'Paused by Android'; $('left').textContent = ''; background.say('Paused. Open Betablur to carry on.'); return; }
   if (m.type === 'ready') { alive = true; starts = 0; document.body.dataset.ready = '1'; return; }
   if (!clip) { if (m.type !== 'probed') advance(); return; }
   if (m.type === 'probed') {
@@ -483,6 +479,8 @@ function showResult(clip, m) {
   // Moments that were fine last time are still fine.
   if (rest.doubts) rest.doubts = rest.doubts.filter((d) => !clip.fine.some((f) => sameDoubt(d, f)));
   clip.result = rest;
+  clip.timing = timingOf(m, clip.asked?.style || settings.style, VERSION);
+  keepTiming(clip.timing);
   clip.checks = el('a', { className: 'button tint' });
   clip.checks.onclick = (e) => { if (!clip.result.doubts.length) { e.preventDefault(); run([clip]); } };
   showChecks(clip);
@@ -518,7 +516,7 @@ onPage('clip', (id) => {
       refreshPage('clip');
       say(`${poster} is in your favourites.`);
     }) : null,
-    clip.result ? timings(clip, clip.result) : null,
+    clip.timing ? timings(clip) : null,
     row('Remove this clip', () => { removeClip(clip); goHome(); }, 'row danger')].filter(Boolean));
 });
 function edit(clip) {

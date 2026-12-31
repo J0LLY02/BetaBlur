@@ -9,8 +9,9 @@ const picture = (x0, side, light = 90) => {
   return g;
 };
 
-test('a hand that jumps to another place is fast', () => assert.equal(rushed(picture(40, 30), picture(90, 30)), true));
+test('an arm that jumps to another place is fast', () => assert.equal(rushed(picture(40, 60), picture(120, 60)), true));
 test('a slow hand is not', () => assert.equal(rushed(picture(40, 30), picture(43, 30)), false));
+test('nor is a hand: looking twice is slow, so only for something as big as an arm', () => assert.equal(rushed(picture(40, 30), picture(90, 30)), false));
 test('neither is a small thing, or a change of light', () => {
   assert.equal(rushed(picture(40, 6), picture(90, 6)), false);
   assert.equal(rushed(picture(40, 30, 90), picture(40, 30, 100)), false);

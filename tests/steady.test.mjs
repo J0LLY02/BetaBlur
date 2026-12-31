@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LABELS, leaveClothes } from '../js/covers.js';
 import { glassAt, isCut } from '../js/body.js';
-import { jumped } from '../js/body.js';
+import { jumped, sureOf } from '../js/body.js';
 import { bareBelly, note, otherColour, steady } from '../js/steady.js';
 
 const N = 256;
@@ -139,8 +139,16 @@ test('a pale blue top taken for skin is not skin, but skin in it stays, and so d
   const worn = after(clothed);
   assert.ok(worn[at(0.65, 0.65)] >> 4 < 4);
   assert.equal(worn[at(0.47, 0.47)] >> 4, 14); // skin beside the cup
+  assert.equal(worn[at(130.5 / N, 0.65)] >> 4, 14); // just inside its edge: cleared up to there, the skin beside it shows
   assert.equal(after({ ...clothed, c: id('FEMALE_BREAST_EXPOSED') })[at(0.65, 0.65)] >> 4, 14);
   assert.equal(after(clothed, { ...clothed, c: id('FEMALE_BREAST_EXPOSED'), s: 0.55 })[at(0.65, 0.65)] >> 4, 14); // not sure enough
   for (let k = 0; k < N * N; k++) if (k % N > 145) px.set([205, 155, 130, 255], k * 4); // only a strip of it left
   assert.equal(after({ ...clothed, y: 0.7, h: 0.05 })[at(0.53, 0.72)] >> 4, 14);
+});
+
+test('what the looks on both sides saw is not lost in the one between, what only one saw may be', () => {
+  const look = (...v) => ({ skin: Uint8Array.from(v, (n) => n << 4), person: Float32Array.from(v, (n) => n / 15) });
+  const half = sureOf(look(14, 14, 0), look(0, 0, 3), look(13, 1, 0));
+  assert.deepEqual([...half.skin].map((v) => v >> 4), [13, 1, 3]);
+  assert.ok(half.person[0] > 0.8);
 });
