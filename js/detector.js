@@ -11,6 +11,7 @@ import { download, getLite, getOrt, liteModel, noLite, onnxModel, pace } from '.
 
 export const SIZE = 320;
 const BIG = 640;
+const ALONE = 25; // ms: a graphics chip this quick finds parts by itself
 const BIG_LIMIT = 80; // ms: slower than this and the bigger model is not worth the wait
 const CAGED = ['FEMALE_GENITALIA_EXPOSED', 'MALE_GENITALIA_EXPOSED', 'ANUS_EXPOSED'];
 const SURE = 0.35; // a bum scoring this is clear enough
@@ -135,6 +136,7 @@ export async function createDetector({ onProgress, slow = false, helped = false,
   let gpuNote = 'not available';
   let gpuWorks = false; // even if it is not the quickest
   let big = null;
+  let shares = false; // the graphics chip is one of several that look
   if (chip) {
     try {
       const gpu = await graphicsChip();
@@ -142,8 +144,6 @@ export async function createDetector({ onProgress, slow = false, helped = false,
       const timed = (e) => pace(() => e.run(blank));
       const [one, main] = [await timed(gpu), await timed(engine)];
       gpuWorks = one < main * 2;
-      // Helpers share the main chip's work, though not perfectly.
-      const team = Math.max(1, crewSize() * 0.7);
       gpuNote = `${Math.round(one)} ms a look, main chip ${Math.round(main)} ms shared by ${crewSize() || 1}`;
       if (bigLimit && (gpuWorks || bigLimit === Infinity)) {
         try {
@@ -152,7 +152,11 @@ export async function createDetector({ onProgress, slow = false, helped = false,
           gpuNote += `, bigger model ${Math.round(found.ms)} ms`;
         } catch (e) { gpuNote += `, bigger model not used: ${String(e?.message || e).slice(0, 120)}`; }
       }
-      if (big || one < main / team) engine = gpu;
+      // A very quick one needs no help. Others share the work with the helpers: which is
+      // quicker cannot be told from one test, as the phone may have been busy just then.
+      const quick = one <= ALONE && one < main / Math.max(1, crewSize() * 0.7);
+      shares = helped && gpuWorks && !big && !quick;
+      if (big || shares || quick || (!helped && one < main)) engine = gpu;
       else await gpu.end();
     } catch (e) {
       gpuNote = String(e?.message || e).slice(0, 200);
@@ -232,6 +236,7 @@ export async function createDetector({ onProgress, slow = false, helped = false,
       if (engine.kind !== 'webgpu') throw e;
       // The graphics chip was taken away, often because the page went into the
       // background. Carry on from this same frame without it.
+      shares = false;
       gpuWorks = false;
       gpuNote = `stopped part way: ${String(e?.message || e).slice(0, 150)}`;
       engine = await mainChip();
@@ -240,7 +245,9 @@ export async function createDetector({ onProgress, slow = false, helped = false,
   };
 
   return {
-    get kind() { return engine?.kind || 'wasm'; },
+    /** Who looks when helpers do not. */
+    get kind() { return shares ? 'wasm' : engine?.kind || 'wasm'; },
+    get shares() { return shares; },
     get gpuNote() { return gpuNote; },
     get gpuWorks() { return gpuWorks; },
     /**

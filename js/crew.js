@@ -57,3 +57,36 @@ export function createCrew(size, onProgress = () => {}, job = 'parts') {
     end() { for (const m of members) m.w.terminate(); fail('finished'); },
   };
 }
+
+/**
+ * The helpers and the graphics chip together: whoever is free takes the next frame.
+ * Picking just one of them by a speed test goes wrong when the phone is busy during the test.
+ */
+export function shareLooks(team, detector) {
+  let busy = false;
+  let failed = false;
+  const both = {
+    size: team.size + (detector.shares ? 1 : 0),
+    byChip: 0, // how many the graphics chip did
+    /** Set while the clip is being saved: that needs this worker and the graphics chip, and each look here would hold it up. */
+    saving: false,
+    /** `sample` stays yours to close. */
+    async look(sample, eyes) {
+      if (busy || failed || both.saving || !detector.shares) return team.look(sample, { eyes });
+      busy = true;
+      const own = sample.clone();
+      try {
+        const seen = await detector.detect(own, eyes);
+        both.byChip++;
+        return seen;
+      } catch {
+        failed = true;
+        return await team.look(own, { eyes });
+      } finally {
+        busy = false;
+        own.close();
+      }
+    },
+  };
+  return both;
+}

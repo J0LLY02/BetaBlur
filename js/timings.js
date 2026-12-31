@@ -32,6 +32,7 @@ export function timingOf(m, style, version, at = Date.now()) {
       `total: ${sec(all)} s (${Object.entries(rest).map(([k, v]) => `${k} ${sec(v)}`).join(', ')})`,
       `looked at by: ${m.engine === 'webgpu' ? 'graphics chip' : `main chip, ${m.team || 1} at once`} (graphics chip: ${m.chip})`,
       ...(m.outlines ? [`outlines by: ${m.outlines}`] : []),
+      ...(m.away > 500 ? [`app off screen for ${sec(m.away)} s of it`] : []),
     ].join('\n'),
   };
 }
