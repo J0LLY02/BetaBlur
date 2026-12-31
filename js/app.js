@@ -12,7 +12,7 @@ import { $, el, go, goBack, goHome, here, linkTo, onPage, refreshPage, say, show
 import { setUpPmv } from './pmv.js';
 import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.27.0';
+export const VERSION = '1.27.1';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
