@@ -67,7 +67,9 @@ export function bareBelly(px, person, head, look, dets) {
   const reach = [cell(d.x - d.w * 0.3), cell(d.x + d.w * 1.3), cell(d.y - d.h * 0.8), cell(d.y + d.h * 1.6)];
   let her = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (person[y * N + x] > 0.5) her++;
-  const found = her > (x1 - x0 + 1) * (y1 - y0 + 1) * 0.5; // if she is missed altogether, only the box can be trusted
+  const found = her > (x1 - x0 + 1) * (y1 - y0 + 1) * 0.5;
+  // If she is missed altogether, a wall of her colour could join in: then go no further to the sides than the box.
+  if (!found) { reach[0] = x0; reach[1] = x1; }
   const done = new Uint8Array(N * N);
   for (const o of dets) { // never into what she wears
     if (o.s < 0.25 || !KINDS.some(([clothed]) => clothed === o.c)) continue;
@@ -83,7 +85,7 @@ export function bareBelly(px, person, head, look, dets) {
     const light = t / all;
     const deep = Math.max(0, 0.9 - light) * 0.2;
     if (light < 0.4 || light > 1.5 || Math.abs(px[i * 4] / t - r / all) > 0.035 + deep || Math.abs(px[i * 4 + 1] / t - g / all) > 0.025 + deep / 2) return;
-    if (head[i] > 0.3 || (person[i] < 0.5 && (found || x < x0 || x > x1 || y < y0 || y > y1))) return;
+    if (head[i] > 0.3 || (found && person[i] < 0.5)) return;
     todo.push(i);
   };
   for (let y = cell(d.y + d.h * 0.35); y <= cell(d.y + d.h * 0.65); y++) for (let x = cell(d.x + d.w * 0.35); x <= cell(d.x + d.w * 0.65); x++) go(x, y);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LABELS, leaveClothes } from '../js/covers.js';
 import { glassAt, isCut } from '../js/body.js';
+import { jumped } from '../js/body.js';
 import { bareBelly, note, steady } from '../js/steady.js';
 
 const N = 256;
@@ -110,4 +111,21 @@ test('a pale belly taken for clothes is skin when the parts say it is bare, up t
   const top = look();
   bareBelly(px, new Float32Array(N * N).fill(1), new Float32Array(N * N), top, [{ c: id('BELLY_COVERED'), ...belly }]);
   assert.equal(top.skin[at(0.5, 0.57)] >> 4, 1);
+});
+
+test('a belly where no one was seen at all is covered up to the top and the bottoms, but not beside it', () => {
+  const px = new Uint8ClampedArray(N * N * 4);
+  for (let k = 0; k < N * N; k++) { const y = k / N / N; px.set(y > 0.7 || y < 0.42 ? [30, 35, 70, 255] : [235, 205, 192, 255], k * 4); }
+  const bare = { skin: new Uint8Array(N * N).fill(16), p: new Uint8Array(64 * 64), w: 64, h: 64 };
+  bareBelly(px, new Float32Array(N * N), new Float32Array(N * N), bare, [{ c: id('BELLY_EXPOSED'), s: 0.8, x: 0.4, y: 0.5, w: 0.2, h: 0.1 }]);
+  assert.equal(bare.skin[at(0.5, 0.45)] >> 4, 13); // above the box
+  assert.equal(bare.skin[at(0.5, 0.64)] >> 4, 13); // below it
+  assert.equal(bare.skin[at(0.35, 0.55)] >> 4, 1); // the wall
+  assert.equal(bare.skin[at(0.5, 0.72)] >> 4, 1);
+});
+
+test('an arm in another place is worth a look in between, a small move is not', () => {
+  const look = (x0) => { const skin = new Uint8Array(N * N); for (let y = 60; y < 160; y++) skin.fill(208, y * N + x0, y * N + x0 + 40); return { skin }; };
+  assert.equal(jumped(look(20), look(120)), true);
+  assert.equal(jumped(look(20), look(30)), false);
 });

@@ -2,10 +2,10 @@
 // phone looks at the same time, and frames where little happens are worked out from
 // their neighbours (motion.js) instead of being looked at.
 import { VideoSampleSink } from '../lib/mediabunny/mediabunny.min.mjs';
-import { apart, createKeeper, createRoom, mendBodies, tinyOf } from './body.js';
+import { apart, createKeeper, createRoom, jumped, mendBodies, tinyOf } from './body.js';
 import { settled } from './covers.js';
 import { bareBelly, note, steady } from './steady.js';
-import { between, greys } from './motion.js';
+import { between, greys, rushed } from './motion.js';
 
 const N = 256;
 const CALM = 12; // only frames this like the last look (of 255) are worked out
@@ -102,8 +102,8 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     progress(Math.min(1, (f.t - range[0]) / (ends - range[0])));
     wake();
   };
-  /** `f` is looked at. The frames waiting before it are worked out once that is done. */
-  const look = (f) => {
+  /** `f` is looked at. The frames waiting before it are worked out once that is done. `skipped`: the frame halfway since the last one, if that may be needed. */
+  const look = (f, skipped) => {
     const seen = pool.look(f.px);
     if (rest) rest--;
     seen.catch(() => {}); // reported below
@@ -121,26 +121,32 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
         if (lost * 2 >= list.length) { rest = pause; pause = Math.min(32, pause * 2); }
       } else if (list.length) { most = Math.min(4, most + 1); pause = 4; }
       for (const g of list) finish(g);
+      if (skipped && jumped(from, f)) finish(Object.assign(skipped, await pool.look(skipped.px), { real: true }));
+      else if (skipped) held--;
       finish(f);
       // Only the newest look is needed again.
       if (from) for (const k of ['px', 'person', 'head', 'skin', 'greys', 'view']) from[k] = null;
     }).catch((e) => { wrong ??= e; wake(); });
   };
-  const take = async (sample, t, end) => {
+  const draw = (sample) => { sample.draw(ctx, 0, 0, N, N); return ctx.getImageData(0, 0, N, N).data; };
+  /** `skipped`: the frame halfway since the last one taken. */
+  const take = async (sample, t, end, skipped) => {
     while (held >= AHEAD && !wrong) await new Promise((r) => { wake = r; });
     if (wrong) throw wrong;
-    sample.draw(ctx, 0, 0, N, N);
-    const { data: px } = ctx.getImageData(0, 0, N, N);
+    const px = draw(sample);
     const f = { t, px, tiny: tinyOf(px, N), greys: greys(px), view: room.see(sample) };
     held++;
     if (!all && !rest && last && !end && waiting.length < most - 1 && apart(last.tiny, f.tiny) < CALM) { waiting.push(f); return; }
     // Another shot, or a big change: the one before needs its own look too.
     if (waiting.length && apart(waiting.at(-1).tiny, f.tiny) >= CALM) look(waiting.pop());
-    look(f);
+    let half = null;
+    if (skipped && last && !waiting.length && rushed(last.px, px)) { half = { t: skipped.timestamp, px: draw(skipped), view: null }; held++; }
+    look(f, half);
   };
 
   let n = 0;
   let tail = null;
+  let middle = null; // halfway to the next one taken
   try {
     for await (const sample of new VideoSampleSink(track).samples(first, range[1])) {
       try {
@@ -148,8 +154,15 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
         const t = Math.max(first, sample.timestamp);
         tail?.close();
         tail = null;
-        if (n++ % every === 0) await take(sample, t);
-        else tail = sample.clone();
+        const step = n++ % every;
+        if (step === 0) {
+          await take(sample, t, false, middle);
+          middle?.close();
+          middle = null;
+        } else {
+          tail = sample.clone();
+          if (step === every >> 1) middle = sample.clone();
+        }
       } finally {
         sample.close();
       }
@@ -160,6 +173,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     if (wrong) throw wrong;
   } finally {
     tail?.close();
+    middle?.close();
     wrong ??= new Error('Outlines stopped');
   }
   return { bodies: steady(mendBodies(bodies)), room: room.finish(), followed };
