@@ -23,3 +23,10 @@ test('fails when nobody is left', async () => {
   await assert.rejects(Promise.all([pool.look(1), pool.look(2)]), /gone/);
   await assert.rejects(Promise.race([pool.look(3), wait(100).then(() => 'hung')]).then((v) => { if (v === 'hung') throw new Error('hung'); }), /gone/);
 });
+test('the earliest frame waiting goes first', async () => {
+  const pool = createPool();
+  const order = [];
+  pool.add('one', async (n) => { order.push(n); await wait(1); return n; });
+  await Promise.all([pool.look('a', 1), pool.look('d', 9), pool.look('c', 5), pool.look('b', 2)]);
+  assert.deepEqual(order, ['a', 'b', 'c', 'd']);
+});

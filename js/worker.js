@@ -5,7 +5,7 @@ import {
 } from '../lib/mediabunny/mediabunny.min.mjs';
 import { createBodyFinder, createGpuReader, createKeeper, mendBodies, sameLook } from './body.js';
 import { LOOKAHEAD, isWhole, makeBrushes, makePlan, needsEyes, paintFrame, planKey, settled } from './covers.js';
-import { createCrew, crewSize } from './crew.js';
+import { createCrew, crewSize, shareLooks } from './crew.js';
 import { createDetector } from './detector.js';
 import { device } from './device.js';
 import { findDoubts } from './doubts.js';
@@ -108,12 +108,14 @@ async function scanFor(id, file, eyes, report, long = null) {
   await old?.settled;
   report?.('model', 0);
   const det = await getDetector(report);
-  const team = det.kind === 'wasm' ? getCrew() : null;
+  const crew = det.kind === 'wasm' ? getCrew() : null;
+  const team = crew && shareLooks(crew, det);
   const scan = startScan({
     file, eyes, open: long ? (f) => open(f, true) : open, ...long,
-    detect: team ? (sample) => team.look(sample, { eyes }) : (sample) => det.detect(sample, eyes),
+    detect: team ? (sample) => team.look(sample, eyes) : (sample) => det.detect(sample, eyes),
     together: team ? team.size : 1,
   });
+  scan.shared = team;
   scans.set(id, scan);
   return scan;
 }
@@ -246,7 +248,8 @@ async function findGlass(file, data, report, check, range = undefined) {
     const { followed, ...looks } = await ghostLooks({ ...opened, data, pool, check, range, progress: (p) => report('body', p) });
     const who = Object.entries(pool.stats).map(([name, { n, ms }]) => `${name} ${n} at ${Math.round(ms / n)} ms`);
     trouble ||= pool.trouble;
-    looks.note = `${[...who, `worked out ${followed}`, looks.room ? 'still camera' : 'moving camera', ...(trouble ? [`graphics chip: ${trouble}`] : [])].join(', ')}, ${((performance.now() - began) / 1000).toFixed(1)} s`;
+    const busy = Object.values(pool.stats).reduce((sum, s) => sum + s.ms, 0) / ((performance.now() - began) * Math.max(1, team ? team.size + ('graphics chip' in pool.stats ? 1 : 0) : 1));
+    looks.note = `${[...who, `worked out ${followed}`, `helpers busy ${Math.round(busy * 100)}%`, looks.room ? 'still camera' : 'moving camera', ...(trouble ? [`graphics chip: ${trouble}`] : [])].join(', ')}, ${((performance.now() - began) / 1000).toFixed(1)} s`;
     (data.looks ??= {}).glass = looks;
   } catch (e) {
     check();
@@ -687,7 +690,7 @@ async function run({ id, file, settings, manual, full, pmv, lean }) {
       if (scans.has(id)) delete scans.get(id).looks;
       Object.assign(result, { plan: null, doubts: [] });
     }
-    postMessage({ type: 'done', id, ...result, clock: Object.fromEntries(Object.entries(clock).map(([k, v]) => [k, Math.round(v)])), outlines: note, chip: detector?.gpuNote, team: crew ? crew.size : 0, engine: detector?.kind, step: scans.get(id)?.step });
+    postMessage({ type: 'done', id, ...result, clock: Object.fromEntries(Object.entries(clock).map(([k, v]) => [k, Math.round(v)])), outlines: note, chip: detector?.gpuNote + (scans.get(id)?.shared?.byChip ? `, helped with ${scans.get(id).shared.byChip} of ${scans.get(id).frames.length} looks` : ''), team: crew ? crew.size : 0, engine: detector?.kind, step: scans.get(id)?.step });
   } catch (e) {
     if (stopping) postMessage({ type: 'stopped', id });
     else postMessage({ type: 'error', id, error: describe(e, stage) });

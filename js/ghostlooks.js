@@ -45,14 +45,24 @@ export function createPool() {
     trouble: '',
     /** `first`: give this one work before the others. */
     add(name, read, first = false) { hands++; over = null; idle.push({ name, read, first }); pump(); },
-    look(px) { return over ? Promise.reject(over) : new Promise((resolve, reject) => { queue.push({ px, resolve, reject }); pump(); }); },
+    /** `t`: when in the clip it is. The earliest go first, as the rest is waiting for them. */
+    look(px, t = 0) {
+      if (over) return Promise.reject(over);
+      return new Promise((resolve, reject) => {
+        let at = queue.length;
+        while (at && queue[at - 1].t > t) at--;
+        queue.splice(at, 0, { px, t, resolve, reject });
+        pump();
+      });
+    },
   };
   return pool;
 }
 
 /**
  * Works out the frames in `list` from the looks `a` and `z` either side of them.
- * Any that cannot be followed are looked at, and then help with the rest.
+ * Any that cannot be followed are looked at, and then help with the rest. The two
+ * halves do not wait for each other.
  * Returns how many that was.
  */
 async function fill(list, a, z, pool) {
@@ -62,10 +72,12 @@ async function fill(list, a, z, pool) {
   const guess = between(a, z, f.greys, (f.t - a.t) / (z.t - a.t));
   if (guess.lost <= (list.length === 1 ? LOST : LOST_FAR)) {
     Object.assign(f, guess, { real: false });
-    return await fill(list.slice(0, m), a, z, pool) + await fill(list.slice(m + 1), a, z, pool);
+    const [p, q] = await Promise.all([fill(list.slice(0, m), a, z, pool), fill(list.slice(m + 1), a, z, pool)]);
+    return p + q;
   }
-  Object.assign(f, await pool.look(f.px), { real: true });
-  return 1 + await fill(list.slice(0, m), a, f, pool) + await fill(list.slice(m + 1), f, z, pool);
+  Object.assign(f, await pool.look(f.px, f.t), { real: true });
+  const [p, q] = await Promise.all([fill(list.slice(0, m), a, f, pool), fill(list.slice(m + 1), f, z, pool)]);
+  return 1 + p + q;
 }
 
 /** Everyone's outline through a clip, and the room behind them. `data`: what the scan found. `range`: only from one time to another. `all`: look at every one, for tests. */
@@ -94,35 +106,39 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
   const finish = (f) => {
     while (near < data.frames.length - 1 && Math.abs(data.frames[near + 1].t - f.t) <= Math.abs(data.frames[near].t - f.t)) near++;
     const body = keep(f, seen[near].dets);
+    body.skin = f.skin.slice(); // put right below, while others may still be going by what was seen
     otherColour(f.px, body.skin, seen[near].dets);
     bareBelly(f.px, f.person, f.head, body, seen[near].dets);
-    body.seen = note(f.px, f.person, f.head, f.skin, seen[near].dets);
+    body.seen = note(f.px, f.person, f.head, body.skin, seen[near].dets);
     bodies.push({ t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) });
     if (f.view) room.add(f.view, body);
     held--;
     progress(Math.min(1, (f.t - range[0]) / (ends - range[0])));
     wake();
   };
-  /** `f` is looked at. The frames waiting before it are worked out once that is done. `skipped`: the frame halfway since the last one, if that may be needed. */
+  /** `f` is looked at. The frames waiting before it are worked out once that is done, whatever is still to do before them. `skipped`: the frame halfway since the last one, if that may be needed. */
   const look = (f, skipped) => {
-    const seen = pool.look(f.px);
     if (rest) rest--;
-    seen.catch(() => {}); // reported below
     const from = last;
     const list = waiting;
     last = f;
     waiting = [];
-    done = done.then(async () => {
+    f.seen = pool.look(f.px, f.t).then((r) => { Object.assign(f, r, { real: true }); });
+    const work = Promise.all([f.seen, from?.seen]).then(() => Promise.all([
+      fill(list, from, f, pool),
+      skipped && jumped(from, f) ? pool.look(skipped.px, skipped.t) : null,
+    ]));
+    work.catch(() => {}); // reported below
+    done = done.then(async () => { // in order
       if (wrong) return;
-      Object.assign(f, await seen, { real: true });
-      const lost = await fill(list, from, f, pool);
+      const [lost, half] = await work;
       followed += list.length - lost;
       if (lost) {
         most = Math.max(2, most >> 1);
         if (lost * 2 >= list.length) { rest = pause; pause = Math.min(32, pause * 2); }
       } else if (list.length) { most = Math.min(4, most + 1); pause = 4; }
       for (const g of list) finish(g);
-      if (skipped && jumped(from, f)) finish(Object.assign(skipped, sureOf(from, await pool.look(skipped.px), f), { real: true }));
+      if (half) finish(Object.assign(skipped, sureOf(from, half, f), { real: true }));
       else if (skipped) held--;
       finish(f);
       // Only the newest look is needed again.
