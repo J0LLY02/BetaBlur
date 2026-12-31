@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: https:; frame-src https://www.ripredgifs.com https://ripredgifs.com; worker-src 'self' blob:; form-action 'self'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1d1726">
+<title>Betablur</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/logo-192.png">
+<link rel="preload" href="lib/quicksand/quicksand-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/background.js">
+<link rel="modulepreload" href="js/button.js">
+<link rel="modulepreload" href="js/check.js">
+<link rel="modulepreload" href="js/covers.js">
+<link rel="modulepreload" href="js/device.js">
+<link rel="modulepreload" href="js/doubts.js">
+<link rel="modulepreload" href="js/editor.js">
+<link rel="modulepreload" href="js/favourites.js">
+<link rel="modulepreload" href="js/links.js">
+<link rel="modulepreload" href="js/looks.js">
+<link rel="modulepreload" href="js/presets.js">
+<link rel="modulepreload" href="js/pages.js">
+<link rel="modulepreload" href="js/pmv.js">
+<link rel="modulepreload" href="js/settings.js">
+</head>
+<body>
+<div id="progress" hidden>
+  <div class="track"><div id="fill"></div></div>
+  <p><span id="stage"></span><span id="percent"></span></p>
+</div>
+<header>
+  <button id="back" aria-label="Back" hidden></button>
+  <h1 id="title">Betablur</h1>
+  <a class="more" data-on="cover" id="add" href="#add">Add</a>
+  <a class="more" data-on="favourites" href="#new" hidden>Add</a>
+  <button class="more" data-on="download" id="web-again" hidden>Reload</button>
+</header>
+<div id="alerts" aria-live="polite"></div>
+
+<main data-page="cover" data-title="Betablur">
+  <button id="update" class="quiet" hidden>New version ready. Save your clips, then tap to update</button>
+  <div id="picks">
+    <label id="pick">
+      <input id="files" type="file" accept="video/mp4,video/*" multiple>
+      <strong>Choose clips</strong>
+    </label>
+    <button id="recent" class="quiet">Recent downloads</button>
+    <input id="recent-files" type="file" accept="video/*,application/x-clip" multiple hidden>
+    <p class="hint" data-tip="recent">Not in the list? Tap the menu at the top left, then Downloads.</p>
+    <a class="button quiet plain" href="#pmv">PMV maker</a>
+  </div>
+  <p id="batch" class="hint" role="status" hidden></p>
+  <div class="rows"><label id="auto-row" class="row" hidden><span>Save each one when it is done</span><input id="auto" type="checkbox" checked></label></div>
+  <ul id="clips"></ul>
+  <button id="save-all" class="quiet" hidden>Save all</button>
+  <a id="to-pmv" class="button quiet plain" href="#pmv" hidden>Make a PMV</a>
+</main>
+
+<section data-page="add" data-title="Add clips" data-up="cover" hidden></section>
+
+<section data-page="clip" data-title="This clip" data-up="cover" hidden>
+  <p id="clip-name" class="hint"></p>
+  <div id="clip-rows" class="rows"></div>
+</section>
+
+<section data-page="own" data-title="Settings for this clip" data-up="cover" data-clip hidden>
+  <div id="own-rows"></div>
+  <div class="rows">
+    <a class="row" data-same="copy" href="#copy">Use these on other clips</a>
+    <button id="own-usual" class="row">Go back to my usual settings</button>
+  </div>
+  <p class="hint">Changes here are only for this clip.</p>
+</section>
+
+<section data-page="copy" data-title="Use on other clips" data-up="cover" data-clip hidden>
+  <div id="copy-list" class="rows"></div>
+  <button id="copy-go" class="button">Use on these</button>
+</section>
+
+<section data-page="check" data-title="Quick check" data-up="cover" hidden>
+  <div id="check-box"><video id="check-video" playsinline muted></video><canvas id="check-view"></canvas></div>
+  <p id="check-says"></p>
+  <div class="actions">
+    <button id="check-no" class="button">No, it's fine</button>
+    <button id="check-yes" class="big">Cover it</button>
+  </div>
+  <button id="check-draw" class="plain">Wrong spot? Draw it yourself</button>
+</section>
+
+<section data-page="pmv" data-title="PMV maker" data-up="cover" hidden>
+  <p class="hint">Tap your clips in the order you want them.</p>
+  <div id="pmv-list" class="rows"></div>
+  <div class="rows"><label class="row">Add saved videos<input id="pmv-files" type="file" accept="video/mp4,video/*" multiple hidden></label></div>
+  <p class="hint">Videos you add here go in as they are, so pick ones you have already covered.</p>
+  <a id="pmv-next" class="button" href="#music">Next: music</a>
+</section>
+
+<section data-page="music" data-title="Music" data-up="pmv" hidden>
+  <div class="rows">
+    <label class="row">Choose music<span class="now" id="pmv-song"></span><input id="pmv-music" type="file" accept="audio/*,video/*" hidden></label>
+    <label class="row" id="pmv-keep-row"><span>Keep the clips' own sound too</span><input id="pmv-keep" type="checkbox"></label>
+  </div>
+  <p class="hint">The music fades out at the end. If it is shorter than your clips, it starts again.</p>
+  <button id="pmv-go" class="big">Make my PMV</button>
+</section>
+
+<section data-page="trim" data-title="Trim" data-up="cover" hidden><div id="trim"></div></section>
+
+<section data-page="style" data-clip data-title="Cover style" data-up="settings" hidden>
+  <div class="rows" id="style"></div>
+  <div class="rows">
+    <div class="row dial" id="pixel-row" role="group" aria-label="Pixel size"><span id="pixel-name">Pixel size</span>
+      <button data-dial="pixel" data-by="-1" aria-label="Less">−</button><output id="pixel-out"></output><button data-dial="pixel" data-by="1" aria-label="More">+</button></div>
+    <label class="row" id="head-row"><span>Keep head</span><input id="head" type="checkbox"></label>
+    <label class="row" id="colour-row"><span>Colour</span><input id="colour" type="color"></label>
+  </div>
+  <div id="words" class="field" hidden>
+    <label for="message">Words on the bar</label>
+    <select id="message">
+      <option value="own">Write my own</option>
+      <option value="">No words</option>
+      <optgroup label="BNWO">
+        <option>BNWO APPROVED</option>
+        <option>BBC ONLY</option>
+        <option>QUEEN OF SPADES</option>
+        <option>RESERVED FOR BBC</option>
+        <option>SHE WENT BLACK</option>
+        <option>SHE'S NEVER GOING BACK</option>
+        <option>BBC OR NOTHING</option>
+        <option>WORSHIP BBC</option>
+        <option>BOW TO BBC</option>
+        <option>SHE ONLY WANTS BBC</option>
+      </optgroup>
+      <optgroup label="Beta">
+        <option>NOT FOR BETAS</option>
+        <option>BETA SAFE</option>
+        <option>ALPHAS ONLY</option>
+        <option>EYES DOWN, BETA</option>
+        <option>BETAS WATCH, ALPHAS FUCK</option>
+        <option>PUSSY IS FOR ALPHAS</option>
+        <option>PIXELS ARE YOUR PUSSY</option>
+        <option>BORN TO BE BETA</option>
+        <option>YOUR HAND IS ALL YOU GET</option>
+        <option>CENSORED FOR YOUR OWN GOOD</option>
+      </optgroup>
+      <optgroup label="Cuck">
+        <option>HE GETS THIS, YOU DON'T</option>
+        <option>SIT IN THE CORNER, CUCK</option>
+        <option>RESERVED FOR HER BULL</option>
+        <option>SHE NEEDS A REAL MAN</option>
+        <option>CUCKS ONLY WATCH</option>
+        <option>CUCKS CLEAN UP</option>
+        <option>THANK HIM, CUCK</option>
+        <option>HOLD HER HAND, CUCK</option>
+        <option>WAIT YOUR TURN. NEVER.</option>
+        <option>HE'S SEEN THIS. YOU WON'T.</option>
+      </optgroup>
+      <optgroup label="Chastity">
+        <option>SHE HOLDS THE KEY</option>
+        <option>LOCKED AND LEAKING</option>
+        <option>IS YOUR CAGE TIGHT YET?</option>
+        <option>LOCKED COCKS DON'T CUM</option>
+        <option>NO KEY FOR YOU</option>
+        <option>ADD ANOTHER WEEK</option>
+        <option>STRAIN FOR ME</option>
+        <option>UNLOCKED? NOT TODAY</option>
+        <option>CAGED FOR A REASON</option>
+        <option>DRIP, DON'T CUM</option>
+      </optgroup>
+      <optgroup label="SPH">
+        <option>IS IT IN YET?</option>
+        <option>SHE'D NEVER FEEL IT</option>
+        <option>THIS BAR IS BIGGER THAN YOU</option>
+        <option>TOO SMALL FOR THIS</option>
+        <option>CUTE. NOW PUT IT AWAY</option>
+        <option>TWO INCHES OF NOTHING</option>
+        <option>SMALL DICKS GET BARS</option>
+        <option>SIZE MATTERS. SORRY.</option>
+        <option>TOO TINY TO UNLOCK</option>
+        <option>SHE THOUGHT IT WAS A JOKE</option>
+      </optgroup>
+      <optgroup label="Denied">
+        <option>BLOCKED</option>
+        <option>DENIED</option>
+        <option>NOT FOR YOU</option>
+        <option>PUSSY FREE</option>
+        <option>YOU'LL NEVER TOUCH THIS</option>
+        <option>ALL YOU'LL EVER GET</option>
+        <option>TOO GOOD FOR YOU</option>
+        <option>BEG FOR IT</option>
+        <option>GOON TO THE BAR</option>
+        <option>SHE'S LAUGHING AT YOU</option>
+      </optgroup>
+      <optgroup label="Plapping">
+        <option>PLAP PLAP PLAP</option>
+        <option>DON'T STROKE. PLAP.</option>
+        <option>SISSIES PLAP, MEN FUCK</option>
+        <option>PLAP THOSE SISSY MARBLES</option>
+        <option>RUINED PLAPGASMS ONLY</option>
+        <option>HANDS OFF. PLAP INSTEAD.</option>
+        <option>CAGED? PLAP ANYWAY</option>
+        <option>PLAP TO THE BEAT</option>
+        <option>YOUR BALLS ARE FOR PLAPPING</option>
+        <option>GOOD SISSIES PLAP</option>
+      </optgroup>
+    </select>
+    <input id="own" type="text" maxlength="30" placeholder="Your words" aria-label="Your own words" hidden>
+  </div>
+</section>
+
+<section data-page="find" data-title="Find clips" hidden>
+  <div class="rows">
+    <a class="row out" id="redgifs" href="https://www.redgifs.com/" target="_blank" rel="noopener noreferrer">RedGIFs</a>
+    <a class="row out" href="https://pmvhaven.com/" target="_blank" rel="noopener noreferrer">PMVHaven</a>
+    <a class="row out" href="https://hypnotube.com/" target="_blank" rel="noopener noreferrer">HypnoTube</a>
+  </div>
+  <div class="rows">
+    <a class="row" href="#button">RedGIFs button</a>
+    <a class="row" href="#download">RedGIFs downloader</a>
+    <a class="row" href="#link">Paste a link</a>
+  </div>
+</section>
+
+<section data-page="button" data-title="RedGIFs button" data-up="find" hidden>
+  <p class="hint">Puts a “Send to Betablur” button on RedGIFs. You only set it up once.</p>
+  <div class="on-phone steps">
+    <button id="copy-button" class="big">Copy the button</button>
+    <ol>
+      <li>Open RedGIFs in Chrome. Tap ⋮, then the star, to bookmark it.</li>
+      <li>Tap ⋮, then Bookmarks. Find the one you just made, tap ⋮ next to it, then Edit.</li>
+      <li>Change the name to <strong>betablur</strong>. Clear the web address box, paste into it, then go back. It should start with <strong>javascript:</strong></li>
+    </ol>
+    <p><strong>To use it:</strong> on RedGIFs, tap the address bar, type betablur, and tap the one with the star. The pink button shows up. Tap it, then pick Betablur.</p>
+    <p class="hint">It stays until you close or reload the page.</p>
+  </div>
+  <div class="on-pc steps">
+    <a class="button tint" href="extension/betablur-button.zip">Download the button</a>
+    <ol>
+      <li>Open your Downloads folder. Right-click betablur-button, then Extract All, then Extract.</li>
+      <li>In Chrome, type <strong>chrome://extensions</strong> in the address bar and press Enter.</li>
+      <li>Turn on Developer mode, at the top right.</li>
+      <li>Click Load unpacked, and pick the betablur-button folder.</li>
+      <li>Refresh RedGIFs. The pink button is at the bottom right.</li>
+    </ol>
+    <p class="hint">Keep that folder. Chrome needs it every time it starts.</p>
+  </div>
+</section>
+
+<section data-page="download" data-title="Downloader" data-up="find" hidden>
+  <div id="web-tip" data-tip="download"><p class="hint">In RedGIFs, share the clip to Betablur and its link lands here. When it has saved, tap Add downloads.</p><button id="web-close" aria-label="Hide this message">✕</button></div>
+  <p id="waiting" class="hint" hidden><span></span><button id="waiting-last" class="plain">Only last one</button></p>
+  <div id="frames"></div>
+  <button id="web-add">Add downloads</button>
+</section>
+
+<section data-page="link" data-title="Paste a link" data-up="find" hidden>
+  <form id="link">
+    <input id="link-url" type="url" inputmode="url" autocomplete="off" placeholder="https://…" aria-label="Link to a video">
+    <button id="link-get" class="button">Paste</button>
+    <p class="hint">For RedGIFs links, and links that go straight to a video file.</p>
+  </form>
+</section>
+
+<section data-page="favourites" data-title="Favourites" hidden>
+  <p id="fav-none" class="hint">Nobody here yet. Tap Add to start your list.</p>
+  <div id="fav-tags"></div>
+</section>
+
+<section data-page="people" data-title="Everyone" data-up="favourites" hidden><div id="fav-list" class="rows"></div></section>
+<section data-page="person" data-title="" data-up="favourites" hidden><div id="fav-person"></div></section>
+
+<section data-page="new" data-title="Add favourites" data-up="favourites" hidden>
+  <form id="fav-add">
+    <label class="field">Names, with commas between<textarea id="fav-names" rows="4" required></textarea></label>
+    <label class="field">Mood for all of them<input id="fav-mood" type="text" list="fav-moods" autocomplete="off" autocapitalize="none" placeholder="locked"></label>
+    <datalist id="fav-moods"></datalist>
+    <button class="button">Add</button>
+  </form>
+</section>
+
+<section data-page="backup" data-title="Favourites backup" data-up="settings" hidden>
+  <div class="rows">
+    <button id="fav-backup" class="row">Save a backup</button>
+    <label class="row">Restore from a backup<input id="fav-restore" type="file" accept=".json,application/json" hidden></label>
+  </div>
+  <p class="hint">Your list is only kept on this device. Clearing Chrome's data removes it, so save a backup.</p>
+</section>
+
+<section data-page="settings" data-title="Settings" hidden>
+  <div class="rows" id="main-rows">
+    <a class="row" data-same="style" href="#style">Cover style<span class="now" id="style-now"></span></a>
+    <a class="row" data-same="parts" data-lock href="#parts">What to cover<span class="now" id="parts-now"></span></a>
+    <a class="row" data-same="tuning" data-lock href="#tuning">Size and sensitivity<span class="now" id="tuning-now"></span></a>
+    <a class="row" data-same="reverse" data-lock href="#reverse">Reverse<span class="now" id="reverse-now"></span></a>
+    <a class="row" data-same="looks" href="#looks">Presets</a>
+  </div>
+  <div class="rows">
+    <a class="row" href="#background">Working in the background</a>
+    <a class="row" href="#backup">Favourites backup</a>
+    <button id="install" class="row" hidden>Add to home screen</button>
+  </div>
+  <div class="rows"><button id="reset" class="row danger">Reset settings</button></div>
+  <p class="hint">Version <span id="version"></span></p>
+</section>
+
+<section data-page="parts" data-clip data-title="What to cover" data-up="settings" hidden>
+  <div class="rows">
+    <label class="row"><span>Never cover men</span><input id="men" type="checkbox"></label>
+    <a class="row" data-same="clothed" href="#clothed">Covered by clothes<span class="now" id="clothed-now"></span></a>
+  </div>
+  <div id="parts" class="rows"></div>
+</section>
+
+<section data-page="clothed" data-clip data-title="Covered by clothes" data-up="parts" hidden>
+  <p class="hint">Tick these to cover parts even when she is dressed.</p>
+  <div id="parts-clothed" class="rows"></div>
+</section>
+
+<section data-page="tuning" data-clip data-title="Size and sensitivity" data-up="settings" hidden>
+  <div class="rows"><div class="row dial" role="group" aria-label="Cover size"><span>Cover size</span>
+      <button data-dial="cover" data-by="-1" aria-label="Less">−</button><output id="cover-out"></output><button data-dial="cover" data-by="1" aria-label="More">+</button></div></div>
+  <p class="hint">How far covers reach past each part.</p>
+  <div class="rows"><div class="row dial" role="group" aria-label="Sensitivity"><span>Sensitivity</span>
+      <button data-dial="sensitivity" data-by="-1" aria-label="Less">−</button><output id="sensitivity-out"></output><button data-dial="sensitivity" data-by="1" aria-label="More">+</button></div></div>
+  <p class="hint">Higher misses less, but may cover things it didn't need to.</p>
+</section>
+
+<section data-page="reverse" data-clip data-title="Reverse" data-up="settings" hidden>
+  <div class="rows"><label class="row"><span>Cover everything else</span><input id="reverse" type="checkbox"></label></div>
+  <p class="hint">Covers the whole picture and only shows the parts you pick.</p>
+  <div id="shows"><p>Show only</p><div id="show-list" class="rows"></div></div>
+</section>
+
+<section data-page="looks" data-clip data-title="Presets" data-up="settings" hidden>
+  <div class="rows">
+    <a class="row" data-same="kinds" href="#kinds">For your kind of clip<span class="now" id="kinds-now"></span></a>
+    <a class="row" data-same="best" href="#best">Best for each style<span class="now" id="best-now"></span></a>
+  </div>
+  <p>Your own</p>
+  <p id="looks-none" class="hint">Set things up how you like them, then save them here to use again in one tap.</p>
+  <div id="looks-list" class="rows"></div>
+  <form id="look-add">
+    <label class="field">Save how it is set now<input id="look-name" type="text" maxlength="40" autocomplete="off" aria-label="Name for this look"></label>
+    <button class="button">Save this look</button>
+  </form>
+  <a id="looks-remove" class="more" href="#unlook">Delete a look</a>
+</section>
+<section data-page="kinds" data-clip data-title="Your kind of clip" data-up="looks" hidden>
+  <p class="hint">Sets what gets covered. Your cover style stays.</p>
+  <div id="kinds-list" class="rows"></div>
+</section>
+<section data-page="best" data-clip data-title="Best for each style" data-up="looks" hidden>
+  <p class="hint">Sets how covers look, at their best. What gets covered stays.</p>
+  <div id="best-list" class="rows"></div>
+</section>
+<section data-page="unlook" data-title="Delete a look" data-up="looks" hidden><div id="unlook-list" class="rows"></div></section>
+
+<section data-page="background" data-title="In the background" data-up="settings" hidden>
+  <div class="rows"><label class="row"><span>Keep working in the background</span><input id="background" type="checkbox"></label></div>
+  <p class="hint">Plays a sound too quiet to hear, so Android doesn't pause the page. This stops music in other apps while it works.</p>
+</section>
+
+<p id="says" role="status"></p>
+<footer>
+  <div id="bar">
+    <a id="bar-style" href="#style"><span class="swatch" id="bar-swatch"></span>Style</a>
+    <button id="go" class="big" disabled>Pixelate</button>
+  </div>
+  <nav id="tabs">
+    <a href="#">Cover</a>
+    <a href="#find">Find</a>
+    <a href="#favourites">Favourites</a>
+    <a href="#settings">Settings</a>
+  </nav>
+</footer>
+
+<dialog id="editor">
+  <div class="edit-top">
+    <button id="edit-cancel" class="quiet">Close</button>
+    <p id="edit-hint"></p>
+  </div>
+  <div id="stagebox">
+    <video id="edit-video" playsinline muted></video>
+    <canvas id="preview"></canvas>
+    <div id="overlay"></div>
+  </div>
+  <div class="edit-controls">
+    <div class="line">
+      <button id="edit-play" class="quiet">Play</button>
+      <div id="edit-where"><div id="edit-strip"></div><input id="edit-seek" type="range" min="0" max="1000" value="0" aria-label="Position in clip"></div>
+      <span id="edit-time"></span>
+    </div>
+    <div class="line tools" id="edit-tools">
+      <div class="pair" role="group" aria-label="What to do">
+        <button data-mode="cover">Cover</button>
+        <button data-mode="uncover">Uncover</button>
+      </div>
+      <div class="pair" role="group" aria-label="Tool">
+        <button data-tool="draw">Draw</button>
+        <button data-tool="tap">Body</button>
+        <button data-tool="box">Box</button>
+      </div>
+      <button id="edit-scene" class="quiet" hidden>Only cover boobs in this scene</button>
+    </div>
+    <div id="edit-marks" class="line wrap"></div>
+    <div id="edit-box" hidden>
+      <p id="edit-range"></p>
+      <div class="pair" role="group" aria-label="How long it stays">
+        <button id="edit-all">Whole clip</button>
+        <button id="edit-part">Only part of it</button>
+      </div>
+      <div class="line">
+        <button id="edit-remove" class="quiet">Remove</button>
+        <button id="edit-done" class="quiet">Add another</button>
+      </div>
+    </div>
+    <button id="edit-stop" class="big" hidden>Stop here</button>
+    <button id="edit-save" class="big" disabled>Make it again</button>
+  </div>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+<noscript>This page needs JavaScript switched on.</noscript>
+</body>
+</html>

@@ -1,0 +1,222 @@
+// Joins finished clips into one video, with music over them.
+import {
+  AudioSample, AudioSampleSink, AudioSampleSource, CanvasSource, Input, BlobSource, ALL_FORMATS,
+  Mp4OutputFormat, Output, Quality, VideoSampleSink, canEncodeVideo,
+} from '../lib/mediabunny/mediabunny.min.mjs';
+
+import { device } from './device.js';
+
+const FADE = 1.5; // the music fades out over this long (seconds)
+
+/** Reads sound at one speed whatever speed it was made at, a stretch at a time. */
+export class Tape {
+  /** `open()` gives AudioSamples from the start. `zero`: the time that counts as the start; null for the first sound. */
+  constructor(open, rate, { zero = null, loop = false } = {}) {
+    Object.assign(this, { open, rate, zero, loop, at: 0, block: null, carry: [0, 0], flow: null, end: 0, shift: 0 });
+  }
+
+  async next() {
+    this.flow ??= this.open();
+    const { value } = await this.flow.next();
+    if (!value) {
+      this.flow = null;
+      if (!this.loop || this.end - this.shift < 0.1) return false;
+      this.shift = this.end;
+      this.zero = null; // from its first sound again
+      return this.next();
+    }
+    try {
+      const n = value.numberOfFrames;
+      const sides = [0, Math.min(1, value.numberOfChannels - 1)].map((planeIndex) => {
+        const data = new Float32Array(n);
+        value.copyTo(data, { planeIndex, format: 'f32-planar' });
+        return data;
+      });
+      this.zero ??= value.timestamp;
+      const from = value.timestamp - this.zero + this.shift;
+      this.block = { sides, n, rate: value.sampleRate, from };
+      this.end = from + n / value.sampleRate;
+    } finally { value.close(); }
+    return true;
+  }
+
+  /** Adds the next n of sound to `out` ([left, right]) from `offset`, as loud as gain(i) says. */
+  async add(out, offset, n, gain) {
+    const stop = this.at + n;
+    while (this.at < stop) {
+      if (!this.block && !(await this.next())) { this.at = stop; return; }
+      const { sides, n: size, rate, from } = this.block;
+      const place = (i) => { const p = (i / this.rate - from) * rate; return rate === this.rate ? Math.round(p) : p; };
+      if (place(this.at) < -1) this.at = Math.min(stop, Math.max(this.at + 1, Math.ceil((from - 1 / rate) * this.rate))); // silence before it
+      for (; this.at < stop; this.at++) {
+        const p = place(this.at);
+        if (p >= size - 1 + 1e-9) break;
+        const j = Math.floor(p);
+        const k = p - j;
+        const i = offset + n - (stop - this.at);
+        const loud = gain(i);
+        for (let c = 0; c < 2; c++) {
+          const a = j < 0 ? this.carry[c] : sides[c][j];
+          out[c][i] += (a + (sides[c][Math.min(size - 1, Math.max(0, j + 1))] - a) * k) * loud;
+        }
+      }
+      if (this.at < stop) { this.carry = sides.map((s) => s[size - 1]); this.block = null; }
+    }
+  }
+
+  async close() { await this.flow?.return?.(); }
+}
+
+/** The shape most of the footage has, as big as the biggest of those clips. */
+export function frameFor(infos) {
+  const time = { tall: 0, wide: 0 };
+  const kind = (i) => (i.height >= i.width ? 'tall' : 'wide');
+  for (const i of infos) time[kind(i)] += i.duration;
+  const most = time.tall >= time.wide ? 'tall' : 'wide';
+  const { width, height } = infos.filter((i) => kind(i) === most).reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
+  const k = Math.min(1, 1920 / Math.max(width, height));
+  return { W: Math.round((width * k) / 2) * 2, H: Math.round((height * k) / 2) * 2 };
+}
+
+/**
+ * `items` are finished clips in order, `music` a sound or video file or null.
+ * `keep`: also keep the clips' own sound. `using` is what the engine lends, as for long.js.
+ */
+export async function makePmv(items, music, keep, using, report) {
+  const { check, careful } = using;
+  const clips = [];
+  let song = null;
+  let output = null;
+  let tape = null;
+  let own = null;
+  const out = await using.target();
+  try {
+    let total = 0;
+    let bitrate = 0;
+    let fps = 0;
+    for (const file of items) {
+      const clip = await using.open(file);
+      clips.push(clip);
+      clip.first = Math.max(0, await clip.track.getFirstTimestamp());
+      clip.long = clip.info.duration - clip.first;
+      clip.from = total;
+      total += clip.long;
+      clip.stats = await clip.track.computePacketStats(300);
+      fps = Math.max(fps, clip.stats.averagePacketRate || 30);
+    }
+    const { W, H } = frameFor(clips.map((c) => c.info));
+    for (const { info, stats } of clips) bitrate = Math.max(bitrate, using.bitrateFor({ bitrate: stats.averageBitrate, info: { ...info, width: W, height: H }, fps }) / (info.codec === 'avc' ? 1.5 : 2));
+    bitrate = Math.round(bitrate);
+    using.rate(Math.round(fps));
+    const { quota = Infinity, usage = 0 } = await navigator.storage.estimate();
+    if (quota - usage < (total * bitrate) / 8) throw using.fail('There is not enough free space for this video. Free up some space, or use fewer clips.');
+
+    if (music) {
+      song = new Input({ source: new BlobSource(music), formats: ALL_FORMATS });
+      const track = await song.getPrimaryAudioTrack().catch(() => null);
+      if (!track || !(await track.canDecode())) throw using.fail('That music file could not be played. Try an MP3 or M4A instead.');
+      song.track = track;
+    }
+    const quality = new Quality({ bitrate });
+    const hardwareAcceleration = careful ? 'prefer-software' : 'no-preference';
+    if (!(await canEncodeVideo('avc', { width: W, height: H, quality, hardwareAcceleration }))) throw using.fail(`Chrome on this ${device} cannot save video at this size (${W} x ${H}).`);
+    const canvas = new OffscreenCanvas(W, H);
+    const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: careful });
+    const small = new OffscreenCanvas(24, 24).getContext('2d', { alpha: false, willReadFrequently: careful });
+    small.imageSmoothingQuality = 'high';
+    const picture = new CanvasSource(canvas, { codec: 'avc', quality, keyFrameInterval: 2, hardwareAcceleration });
+    output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: out.target });
+    output.addVideoTrack(picture);
+
+    const hears = keep && clips.some((c) => c.audio);
+    let sound = null;
+    let rate = 48000;
+    if (song || hears) {
+      if (!(await using.aacReady())) throw using.fail(`Chrome on this ${device} cannot save sound here. Update Chrome, then try again.`);
+      if (song && (await song.track.getSampleRate()) === 44100) rate = 44100;
+      sound = new AudioSampleSource({ codec: 'aac', quality: new Quality({ bitrate: 192000 }) });
+      output.addAudioTrack(sound);
+    }
+    if (song) tape = new Tape(() => new AudioSampleSink(song.track).samples(), rate, { loop: true });
+    const fade = Math.min(FADE, total / 4);
+    const all = Math.round(total * rate);
+    const loud = song && hears ? [0.65, 0.8] : [1, 1]; // music, clips
+    let heard = 0; // how much sound is done
+    let nowIn = -1; // whose own sound is playing
+    const soundTo = async (t) => {
+      while (sound && heard < Math.min(all, t * rate)) {
+        check();
+        const n = Math.min(all - heard, rate >> 1);
+        const mix = [new Float32Array(n), new Float32Array(n)];
+        await tape?.add(mix, 0, n, (i) => loud[0] * Math.min(1, (all - heard - i) / (fade * rate)));
+        for (let done = 0; hears && done < n;) { // clip by clip
+          let k = clips.length - 1;
+          while (k > 0 && Math.round(clips[k].from * rate) > heard + done) k--;
+          if (k !== nowIn) {
+            await own?.close();
+            const { audio, first } = clips[k];
+            own = audio && await audio.canDecode() ? new Tape(() => new AudioSampleSink(audio).samples(first), rate, { zero: first }) : null;
+            nowIn = k;
+          }
+          const m = Math.min(n - done, (clips[k + 1] ? Math.round(clips[k + 1].from * rate) : all) - heard - done);
+          await own?.add(mix, done, m, () => loud[1]);
+          done += m;
+        }
+        const data = new Float32Array(n * 2);
+        mix.forEach((side, c) => side.forEach((v, i) => { data[c * n + i] = Math.max(-1, Math.min(1, v)); }));
+        const sample = new AudioSample({ data, format: 'f32-planar', numberOfChannels: 2, sampleRate: rate, timestamp: heard / rate });
+        await sound.add(sample);
+        sample.close();
+        heard += n;
+      }
+    };
+
+    output.setMetadataTags({});
+    await output.start();
+    let count = 0;
+    for (const { track, info, first, from, long } of clips) {
+      const k = Math.min(W / info.width, H / info.height);
+      const [w, h] = [info.width * k, info.height * k];
+      const fits = W - w < W * 0.02 && H - h < H * 0.02;
+      for await (const frame of new VideoSampleSink(track).samples(first)) {
+        let t;
+        let lasts;
+        try {
+          check();
+          t = Math.max(0, frame.timestamp - first);
+          if (t >= long - 1e-6) continue;
+          lasts = Math.min(frame.duration || 1 / fps, long - t);
+          if (fits) frame.draw(ctx, 0, 0, W, H);
+          else { // another shape: a soft copy of itself fills the edges
+            const s = Math.max(24 / w, 24 / h);
+            frame.draw(small, (24 - w * s) / 2, (24 - h * s) / 2, w * s, h * s);
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(small.canvas, 0, 0, W, H);
+            ctx.fillStyle = '#0006';
+            ctx.fillRect(0, 0, W, H);
+            frame.draw(ctx, (W - w) / 2, (H - h) / 2, w, h);
+          }
+        } finally { frame.close(); }
+        if ([ctx, small].some((c) => c.isContextLost?.())) throw using.lost('The graphics chip was taken away while painting');
+        await soundTo(from + t + 0.5);
+        await picture.add(from + t, lasts);
+        count++;
+        report('pmv', Math.min(1, (from + t) / total));
+      }
+    }
+    await soundTo(Infinity);
+    await output.finalize();
+    const file = await out.result();
+    await out.done();
+    return { file, count, info: { codec: 'avc', width: W, height: H, rotation: 0, duration: total, audio: sound ? 'aac' : null } };
+  } catch (e) {
+    await output?.cancel().catch(() => {});
+    await out.discard();
+    throw e;
+  } finally {
+    await tape?.close();
+    await own?.close();
+    song?.dispose();
+    for (const c of clips) c.input.dispose();
+  }
+}

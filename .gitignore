@@ -1,0 +1,9 @@
+# Never commit video clips or test leftovers
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+*.3gp
+*.m4v
+node_modules/

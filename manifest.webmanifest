@@ -1,0 +1,22 @@
+{
+  "name": "Betablur",
+  "short_name": "Betablur",
+  "description": "Covers body parts in short clips, on your phone.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d1726",
+  "theme_color": "#1d1726",
+  "icons": [
+    { "src": "icons/logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/logo-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/logo-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "video", "accept": ["video/mp4", "video/*"] }] }
+  }
+}

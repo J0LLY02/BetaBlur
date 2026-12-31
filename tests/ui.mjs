@@ -1,0 +1,173 @@
+// Extra checks run by browser.mjs with HOOK=tests/ui.mjs, after a first export.
+import path from 'node:path';
+const ok = (name, pass, extra = '') => { console.log(pass ? 'PASS' : 'FAIL', name, extra); if (!pass) process.exitCode = 1; };
+export default async ({ page, outDir, base }) => {
+  const shot = (n, o = {}) => page.screenshot({ path: path.join(outDir, `${n}.png`), ...o });
+  const idle = () => page.waitForFunction(() => document.querySelector('#go').textContent !== 'Stop', null, { timeout: 90000 });
+  await shot('done', { fullPage: true });
+
+  // Draw a box over something, limit it in time, export again.
+  await page.locator('li .more').first().click();
+  await page.getByText('Add or remove covers').first().click();
+  await page.click('[data-tool=box]');
+  await page.waitForFunction(() => document.querySelector('#edit-video').readyState >= 2);
+  const r = await page.locator('#overlay').boundingBox();
+  const at = (x, y) => [r.x + r.width * x, r.y + r.height * y];
+  await page.mouse.move(...at(0.1, 0.05));
+  await page.mouse.down();
+  await page.mouse.move(...at(0.3, 0.1), { steps: 4 });
+  await page.mouse.move(...at(0.5, 0.2), { steps: 4 });
+  await page.mouse.up();
+  ok('asks how long, whole clip unless told', /How long/.test(await page.textContent('#edit-range')) && await page.getAttribute('#edit-all', 'aria-pressed') === 'true');
+  const tap = async (after) => {
+    await page.click('#edit-part');
+    await page.waitForFunction((t) => { const v = document.querySelector('#edit-video'); return !v.paused && v.currentTime > t; }, after);
+    await shot('editor-timing');
+    await page.click('#edit-stop');
+    await page.waitForFunction(() => !document.querySelector('#edit-video').seeking);
+  };
+  await tap(0.4);
+  const one = await page.textContent('#edit-range');
+  ok('back at its start afterwards', await page.evaluate(() => document.querySelector('#edit-video').currentTime < 0.05));
+  await tap(0.2);
+  ok('can be timed again', /from 0.0s to/.test(await page.textContent('#edit-range')) && one !== await page.textContent('#edit-range'), one);
+  await shot('editor');
+  ok('box range text', /from 0.0s to/.test(await page.textContent('#edit-range')), await page.textContent('#edit-range'));
+  const t = Date.now();
+  await page.click('#edit-cancel');
+  await page.getByText('Add or remove covers').first().click();
+  ok('closing keeps covers not used yet', await page.locator('.chip').count() === 1 && await page.isEnabled('#edit-save'));
+  await page.click('#edit-save');
+  await idle();
+  const m = await page.evaluate(() => window.__clips[0].manual[0]);
+  ok('box saved', Math.abs(m.x - 0.1) < 0.02 && Math.abs(m.w - 0.4) < 0.02 && m.from === 0 && m.to > 0.2 && m.to < 1.2, JSON.stringify(m));
+  const [d] = await Promise.all([page.waitForEvent('download'), page.locator('a[download]').first().click()]);
+  await d.saveAs(path.join(outDir, 'boxed.mp4'));
+  console.log(`export again took ${((Date.now() - t) / 1000).toFixed(1)}s`);
+
+  // Stop, then a bad file.
+  await page.click('#go');
+  // Looked at in the same step, as a short clip may be done a moment later.
+  const bar = await page.evaluate(() => { scrollTo(0, 500); const p = document.querySelector('#progress'); return { hidden: p.hidden, y: p.getBoundingClientRect().y, scrolled: scrollY }; });
+  ok('progress is at the top', !bar.hidden && bar.y === 0 && bar.scrolled > 0, JSON.stringify(bar));
+  await shot('working');
+  await idle(); // a short clip may be done already, so start afresh
+  await page.click('#go');
+  await page.click('#go');
+  await idle();
+  ok('stop', (await page.textContent('.status')) === 'Stopped', await page.textContent('.status'));
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.click('#go');
+  await idle();
+  await page.click('li .more');
+  await page.click('text=Copy timings');
+  await page.waitForSelector('text=Copied');
+  const times = await page.evaluate(() => navigator.clipboard.readText());
+  ok('copy timings', /total: [\d.]+ s \(/.test(times) && !times.includes('undefined'), times);
+  await page.goBack();
+  await shot('done');
+  await page.click('#add');
+  await page.waitForFunction(() => document.body.dataset.page === 'add', null, { timeout: 3000 });
+  ok('a page for adding more', await page.isVisible('#pick') && !(await page.isVisible('#go')));
+  await page.setInputFiles('#files', { name: 'broken.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
+  await page.waitForSelector('.alert');
+  ok('clear error', /could not be read/.test(await page.textContent('.alert p')));
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.click('.alert >> text=Copy details');
+  ok('copy error', /problem report[\s\S]*stage: opening/.test(await page.evaluate(() => navigator.clipboard.readText())));
+
+  // Recent downloads: the Files list, cancelling it, and the backup picker.
+  await page.evaluate(async () => {
+    const dir = await navigator.storage.getDirectory();
+    const h = await dir.getFileHandle('downloaded.mp4', { create: true });
+    const w = await h.createWritable();
+    await w.write('test');
+    await w.close();
+    window.showOpenFilePicker = async (o) => { window.__opts = o; return [h]; };
+  });
+  await page.click('#add');
+  await page.click('#recent');
+  await page.waitForFunction(() => window.__clips.at(-1).file.name === 'downloaded.mp4');
+  ok('recent downloads', await page.evaluate(() => window.__opts.startIn === 'downloads' && window.__opts.multiple
+    && !Object.keys(window.__opts.types[0].accept).some((t) => t.includes('*'))));
+  ok('back with the clips after adding', await page.evaluate(() => new Promise((r) => setTimeout(() => r(document.body.dataset.page), 400))) === 'cover');
+  await page.click('#add');
+  await page.evaluate(() => { window.showOpenFilePicker = async () => { throw new DOMException('x', 'AbortError'); }; });
+  await page.click('#recent');
+  await page.waitForTimeout(200);
+  ok('cancelling is quiet', await page.locator('#alerts .alert').count() === 0);
+  await page.evaluate(() => { window.showOpenFilePicker = undefined; });
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('#recent')]);
+  ok('backup picker', fc.isMultiple());
+
+  // Settings are remembered. Sharing in from the gallery works.
+  await page.goBack();
+  await page.click('#tabs a:text-is("Settings")');
+  await page.click('a.row[href="#style"]');
+  await page.click('text=Block bar');
+  ok('only its own choices', await page.isVisible('#words') && !(await page.isVisible('#pixel-row')) && !(await page.isVisible('#head-row')));
+  await page.goBack();
+  ok('the back button goes up a page', await page.textContent('#style-now') === 'Block bar' && await page.isVisible('#reset'));
+  await page.click('a.row[href="#tuning"]');
+  const cover = () => page.textContent('#cover-out');
+  await page.click('[data-dial=cover][data-by="1"]');
+  ok('settings buttons', (await cover()) === '140%' && await page.locator('section[data-page=tuning] input[type=range]').count() === 0, await cover());
+  await page.click('[data-dial=cover][data-by="-1"]');
+  await shot('settings', { fullPage: true });
+  await page.reload();
+  ok('a reload stays on the page', await page.isVisible('#cover-out'));
+  await page.click('#back');
+  ok('settings remembered', await page.isChecked('#style input[value=black]') && (await page.textContent('#go')) === 'Block' && await page.isVisible('#reset'));
+  // Glass sets itself up, and gives the old settings back afterwards.
+  const pick = async (name) => { await page.click('a.row[href="#style"]'); await page.click(`#style label:has-text("${name}")`); await page.goBack(); };
+  await page.click('a.row[href="#parts"]');
+  await page.click('#parts label:has-text("Belly")');
+  await page.goBack();
+  const count = await page.textContent('#parts-now');
+  await pick('Glass');
+  ok('Glass sets the rest itself', (await page.$$eval('#main-rows [data-lock] .now', (n) => n.map((x) => x.textContent))).join() === 'Set by Glass,Set by Glass,Set by Glass');
+  await page.click('#main-rows a[href="#parts"]');
+  ok('a locked row says why', await page.isVisible('#reset') && /Glass sets this/.test(await page.textContent('#says')));
+  await shot('glass-locked', { fullPage: true });
+  ok('nothing can be changed', await page.$$eval('#parts input, #parts-clothed input, #men, #reverse, [data-dial=cover], [data-dial=sensitivity]', (n) => n.length > 20 && n.every((x) => x.disabled)));
+  await page.reload();
+  ok('still locked after a reload', await page.textContent('#tuning-now') === 'Set by Glass' && await page.textContent('#sensitivity-out') === '60' && !(await page.isChecked('#part-belly')));
+  await pick('Block bar');
+  ok('the old settings come back', await page.textContent('#parts-now') === count && await page.isChecked('#part-belly') && await page.textContent('#sensitivity-out') === '50' && await page.isEnabled('#men') && await page.textContent('#reverse-now') === 'Off');
+  await page.click('#reset');
+  const was = await page.textContent('#style-now');
+  await page.click('#says button');
+  ok('reset can be undone', was === 'Pixelate' && await page.textContent('#style-now') === 'Block bar');
+  // Damaged settings must not stop the page from opening.
+  await page.evaluate(() => localStorage.setItem('clip-cover-settings', '{"style":"nope","pixel":"x","cover":9999,"parts":null}'));
+  await page.goto(`${base}#clip/c99`);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === '1');
+  ok('damaged settings are mended', (await page.textContent('#go')) === 'Pixelate' && await page.textContent('#cover-out') === '250%');
+  ok('a clip that is gone goes home', await page.isVisible('#pick'));
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    const f = document.createElement('form');
+    Object.assign(f, { method: 'POST', enctype: 'multipart/form-data', action: './share' });
+    const i = Object.assign(document.createElement('input'), { type: 'file', name: 'video' });
+    const dt = new DataTransfer();
+    dt.items.add(new File(['x'.repeat(5000)], 'from gallery é.mp4', { type: 'video/mp4' }));
+    i.files = dt.files;
+    f.append(i);
+    document.body.append(f);
+    f.submit();
+  });
+  await page.waitForSelector('#clips li');
+  ok('shared in', (await page.textContent('#clips strong')) === 'from gallery é.mp4' && page.url().replace(/#$/, '') === base, page.url());
+  ok('shared copy deleted', await page.evaluate(async () => (await (await caches.open('shared-in')).keys()).length === 0));
+
+  const cdp = await page.context().newCDPSession(page);
+  const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+  ok('can be installed', installabilityErrors.every((e) => e.errorId === 'in-incognito'), JSON.stringify(installabilityErrors));
+  await page.reload();
+  await shot('start');
+  await page.context().setOffline(true);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === '1');
+  ok('opens offline', await page.isVisible('#pick'));
+};
