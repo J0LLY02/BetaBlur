@@ -28,7 +28,7 @@ a.button { display: grid; place-items: center; }
 :focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
 .hint { color: var(--soft); font-size: .94rem; overflow-wrap: anywhere; }
 input, select, textarea { font: inherit; color: inherit; }
-input:is([type=text], [type=url]), select, textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-height: 52px; padding: 10px 14px; width: 100%; }
+input:is([type=text], [type=url], [type=number]), select, textarea { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-height: 52px; padding: 10px 14px; width: 100%; }
 
 header { display: flex; align-items: center; gap: 4px; max-width: 560px; min-height: 76px; margin: 0 auto; padding: 12px 20px 4px; }
 h1 { font-family: Quicksand, system-ui, sans-serif; font-weight: 700; flex: 1; min-width: 0; font-size: 1.7rem; line-height: 1.2; letter-spacing: -.02em; margin: 0; overflow-wrap: anywhere; }
@@ -206,6 +206,7 @@ body[data-page=download] > section { flex: 1; min-height: 0; width: 100%; max-wi
 #edit-save { width: 100%; }
 
 .steps { display: grid; gap: 20px; }
+.steps li > div { margin-top: 12px; }
 .steps ol { margin: 0; padding-left: 1.4em; display: grid; gap: 12px; }
 body.pc .on-phone, body:not(.pc) .on-pc { display: none; }
 .drop::after { content: "Drop your clips here"; position: fixed; inset: 12px; z-index: 9; display: grid; place-items: center; border: 4px dashed var(--pink); border-radius: 24px; background: #1d1726e6; font: 700 2rem Quicksand, system-ui, sans-serif; pointer-events: none; }

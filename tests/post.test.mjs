@@ -1,18 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, dayKey, describe, learned, plan, suggest, username } from '../js/post.js';
-import { NICHES } from '../js/niches.js';
+import { GROUPS, dayKey, describe, learned, plan, redditPost, subsFor, suggest, username, watchLink, xPost } from '../js/post.js';
+import { NICHES, SUBS } from '../js/niches.js';
 
 const now = new Date(2026, 11, 30, 12);
 const names = (r) => r.niches.map((n) => n.slug);
 const post = (id, niches, more = {}) => ({ id, tags: [], niches: niches.map((slug) => ({ slug })), ...more });
 
 test('a covered clip leads with Censored and goes to censored Niches', () => {
-  const r = suggest({ chosen: ['Blonde', 'Blowjob', 'Beta'], covered: ['breasts'] });
+  const r = suggest({ chosen: ['Blonde', 'Blowjob', 'Beta', 'Censored'], covered: ['breasts'] });
   assert.deepEqual(r.tags, ['Censored', 'Beta', 'Blowjob', 'Blonde']);
   assert.ok(names(r).slice(0, 3).includes('censored') && names(r).slice(0, 3).includes('beta-safe-blowjobs'), names(r).join());
 });
-test('nothing covered means no Censored tag', () => {
+test('no Censored Niches without the tag', () => {
   const r = suggest({ chosen: ['Solo', 'Tease', 'Lingerie'] });
   assert.ok(!r.tags.includes('Censored') && !names(r).includes('censored'));
 });
@@ -22,8 +22,8 @@ test('a Niche about a covered part is left out', () => {
 });
 test('Niches that ask for covered clips, and ones that refuse them', () => {
   const chosen = ['Tease', 'Amateur'];
-  assert.ok(names(suggest({ chosen, covered: ['breasts'] })).includes('tease-and-denial'));
-  assert.ok(!names(suggest({ chosen, covered: ['breasts'] })).includes('real-tease'));
+  const hid = suggest({ chosen: [...chosen, 'Censored'], covered: ['breasts'] });
+  assert.ok(names(hid).includes('tease-and-denial') && !names(hid).includes('real-tease'));
   assert.ok(names(suggest({ chosen })).includes('real-tease') && !names(suggest({ chosen })).includes('tease-and-denial'));
 });
 test('audience is respected', () => {
@@ -31,8 +31,9 @@ test('audience is respected', () => {
   assert.ok(names(suggest({ chosen: ['Couple'], audience: 'g' })).includes('gay-couples'));
 });
 test('every Niche can be reached from the choices on screen', () => {
-  const tags = new Set(['Censored', 'Gay', 'Trans', 'Lesbian', ...Object.values(GROUPS).flat()]);
+  const tags = new Set(['PMV', 'Gay', 'Trans', 'Lesbian', ...Object.values(GROUPS).flat()]);
   for (const n of NICHES) assert.ok(n.needs.some((a) => a.every((t) => tags.has(t))), n.slug);
+  for (const n of SUBS) assert.ok(n.needs.some((a) => a.every((t) => tags.has(t))), n.name);
   assert.equal(new Set(NICHES.map((n) => n.slug)).size, NICHES.length);
 });
 test('views move tags up, but not on too little evidence', () => {
@@ -43,10 +44,9 @@ test('views move tags up, but not on too little evidence', () => {
   assert.deepEqual(suggest({ chosen: ['Blonde', 'Redhead'] }).tags, ['Blonde', 'Redhead']);
   assert.deepEqual(suggest({ chosen: ['Blonde', 'Redhead'], posts }).tags, ['Redhead', 'Blonde']);
 });
-test('verified: one a day in the same Niche', () => {
-  const r = plan([post('a', ['censored', 'solo']), post('b', ['censored']), post('c', ['joi', 'solo'])], true, now);
-  assert.deepEqual([r.a.day, r.b.day, r.c.day], ['2026-12-30', '2026-12-31', '2026-12-30']);
-  assert.deepEqual(r.c.niches.map((n) => n.slug), ['joi']);
+test('verified: quiet Niches less often than busy ones', () => {
+  const four = (slug) => { const r = plan([1, 2, 3, 4].map((i) => post(i, [slug])), true, now); return [1, 2, 3, 4].filter((i) => r[i].day === '2026-12-30').length; };
+  assert.deepEqual([four('cuckcaptions'), four('censored'), four('blowjobs')], [1, 2, 4]);
 });
 test('not verified: 3 in a Niche and 12 in all, counting what is posted', () => {
   const five = ['v', 'w', 'x', 'y', 'z'];
@@ -69,3 +69,26 @@ test('usernames', () => {
   assert.equal(username('javascript:x'), '');
 });
 test('description', () => assert.equal(describe(['Censored', 'Beta', 'SPH', 'Blonde']), 'Censored: beta, SPH, blonde'));
+test('BBC and sissy clips get their own Niches', () => {
+  assert.ok(names(suggest({ chosen: ['Censored', 'BBC', 'Blowjob'], covered: ['breasts'] })).slice(0, 5).includes('bbc-blowjob'));
+  assert.ok(names(suggest({ chosen: ['BBC', 'Sissy'], audience: 't' })).includes('bbc-sissy'));
+  assert.ok(!names(suggest({ chosen: ['Dancing'] })).includes('pmv-clips') && names(suggest({ chosen: ['Dancing'], pmv: true })).includes('pmv-clips'));
+  assert.ok(!suggest({ chosen: ['Dancing'], pmv: true }).tags.includes('PMV'));
+});
+test('only a clip on RedGIFs goes to Reddit and X', () => {
+  assert.equal(watchLink('look https://www.redgifs.com/watch/SomeClip?utm=1#x'), 'https://www.redgifs.com/watch/someclip');
+  assert.equal(watchLink('https://v3.redgifs.com/watch/someclip'), 'https://www.redgifs.com/watch/someclip');
+  for (const bad of ['', 'someclip', 'https://www.redgifs.com/users/me', 'https://redgifs.com.example.com/watch/a', 'javascript:alert(1)', 'https://example.com/watch/a']) assert.equal(watchLink(bad), '', bad);
+});
+test('posts are filled in', () => {
+  const link = 'https://www.redgifs.com/watch/a';
+  const r = new URL(redditPost('CensoredFetish', link, 'A & B?'));
+  assert.deepEqual([r.host, r.pathname, r.searchParams.get('url'), r.searchParams.get('title')], ['www.reddit.com', '/r/CensoredFetish/submit', link, 'A & B?']);
+  const x = new URL(xPost(link, 'A & B?'));
+  assert.deepEqual([x.host, x.pathname, x.searchParams.get('url'), x.searchParams.get('text')], ['x.com', '/intent/tweet', link, 'A & B?']);
+});
+test('groups on Reddit, closest first', () => {
+  assert.equal(subsFor(['Censored', 'Beta'])[0], 'BetaSafeHeaven');
+  assert.deepEqual(subsFor(['Blonde']), []);
+  assert.ok(subsFor([...GROUPS.Theme]).length === 5);
+});

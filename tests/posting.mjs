@@ -1,47 +1,85 @@
-// Checks the RedGIFs form and list, run by browser.mjs with HOOK=tests/posting.mjs.
+// Checks getting a clip ready to post and the list of posts, run by browser.mjs with HOOK=tests/posting.mjs.
+// Settings: {"style":"black","message":"NOT FOR BETAS","parts":{"face":true}}
 import path from 'node:path';
 const ok = (name, pass, extra = '') => { console.log(pass ? 'PASS' : 'FAIL', name, extra); if (!pass) process.exitCode = 1; };
 export default async ({ page, outDir }) => {
   const shot = (n) => page.screenshot({ path: path.join(outDir, `${n}.png`), fullPage: true });
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  const form = page.locator('.post-form').first();
-  const add = form.getByText('Add to RedGIFs list');
-  // Cover something, with a bar whose words say Beta.
-  await page.evaluate(() => { window.__clips[0].manual = [{ x: 0.2, y: 0.2, w: 0.3, h: 0.2, from: 0, to: 9 }]; });
-  await page.click('#settings > summary');
-  await page.click('text=Block bar');
-  await page.selectOption('#message', 'BETA BLOCK');
-  await page.click('#settings > summary');
-  await page.click('#go');
-  await page.waitForFunction(() => document.querySelector('#go').textContent !== 'Stop', null, { timeout: 90000 });
-  const pick = (t) => form.locator('.chip', { hasText: new RegExp(`^${t}$`) }).first().click();
-  await form.getByText('Get ready to post').click();
-  ok('needs tags first', await add.isDisabled());
-  for (const t of ['Tease', 'Solo', 'Blonde', 'Lingerie']) await pick(t);
-  ok('needs the rights tick', await add.isDisabled() && /Tick the box/.test(await form.locator('.hint').last().textContent()));
-  await form.locator('.tick input').check();
-  ok('tags', /^Censored, Beta, Tease, Solo, Blonde, Lingerie$/.test(await form.locator('.tags-now').textContent()), await form.locator('.tags-now').textContent());
-  ok('Niches picked', await form.locator('fieldset').last().locator('input:checked').count() <= 5);
-  await shot('post-form');
-  await add.click();
-  ok('card shown', await page.locator('#posts > li').count() === 1 && /Post today/.test(await page.textContent('#posts')));
-  await page.locator('#posts .copy', { hasText: 'Blonde' }).click();
-  ok('tag copies', await page.evaluate(() => navigator.clipboard.readText()) === 'Blonde');
-  const hrefs = await page.$$eval('#posting a', (a) => a.map((x) => x.href));
-  ok('links only go to RedGIFs', hrefs.every((h) => h.startsWith('https://www.redgifs.com/')), hrefs.join(' '));
-  const user = async (t) => { await page.fill('#rg-user', t); await page.locator('#rg-user').blur(); };
-  await user('me@example.com');
-  ok('email refused and not kept', await page.isVisible('#rg-user-hint') && !(await page.evaluate(() => localStorage['clip-cover-posts'])).includes('example.com'));
-  await user('@some_name');
-  ok('profile link', await page.getAttribute('#rg-profile', 'href') === 'https://www.redgifs.com/users/some_name');
-  await shot('post-list');
-  await page.reload();
-  await page.click('#posting-title');
-  ok('remembered', await page.locator('#posts > li').count() === 1 && await page.inputValue('#rg-user') === 'some_name');
-  await page.locator('#posts').getByText('Posted', { exact: true }).click();
-  await page.click('#posted-box > summary');
-  await page.fill('#posted input', '1200');
-  await page.locator('#posted input').blur();
-  ok('views kept', await page.evaluate(() => JSON.parse(localStorage['clip-cover-posts']).posts[0].views) === 1200);
-  ok('no sideways scroll', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const at = (p) => page.waitForFunction((q) => document.body.dataset.page === q, p);
+  const open = async (h) => { await page.evaluate((x) => { location.hash = x; }, h); await at(h.split('/')[0]); };
+  const row = (t) => page.locator('[data-page]:not(body):not([hidden]) .row', { hasText: t }).first();
+  const posts = () => page.evaluate(() => JSON.parse(localStorage['clip-cover-posts']).posts);
+  const get = page.locator('#clips').getByText('Get ready to post');
+
+  await shot('post-0-card');
+  await get.click(); await at('post');
+  ok('knows what the app knows', /Censored, Beta \+1/.test(await page.textContent('#post-rows')), await page.textContent('#post-rows'));
+  ok('nothing to repeat the first time', await page.isHidden('#post-again'));
+  await row('Doing').click(); await at('tags');
+  await row('Blowjob').click(); await row('Dancing').click();
+  await shot('post-1-tags');
+  await page.click('#back'); await at('post');
+  ok('remembers what was picked', /Blowjob, Dancing/.test(await page.textContent('#post-rows')));
+  await row('Audience').click(); await at('tags'); await row('Lesbian').click(); await at('post');
+  ok('audience', /AudienceLesbian/.test(await page.textContent('#post-rows')));
+  await row('Audience').click(); await at('tags'); await row('Straight').click(); await at('post');
+  await shot('post-2');
+  await page.click('#post-next'); await at('niches');
+  const on = () => page.locator('#niches-list input:checked').count();
+  ok('five Niches on', await on() === 5, await page.textContent('#niches-list'));
+  await page.locator('#niches-list label:has(input:not(:checked))').first().click();
+  ok('no sixth', await on() === 5 && /allows 5/.test(await page.textContent('#says')));
+  ok('needs permission ticked', await page.isDisabled('#post-add'));
+  await page.click('label:has(#post-ok)');
+  await shot('post-3-niches');
+  await page.click('#post-add'); await at('cover');
+  ok('says when', /Post it today/.test(await page.textContent('#says')), await page.textContent('#says'));
+  ok('its button changed', await page.getByText('On your list to post').count() === 1);
+
+  await open('find');
+  ok('counted', await page.textContent('#posts-count') === '1');
+  await row('Clips to post').click(); await at('posts'); await shot('post-4-list');
+  await page.locator('#posts-list a').click(); await at('ready');
+  await page.locator('#ready-tags').getByText('Blowjob', { exact: true }).click();
+  ok('a tag copies', await page.evaluate(() => navigator.clipboard.readText()) === 'Blowjob');
+  await page.waitForTimeout(1300);
+  await shot('post-5-ready');
+  ok('no description unless verified', await page.isHidden('#ready-words-step'));
+  await page.click('#ready-posted');
+  await page.fill('#ready-views', '1200'); await page.locator('#ready-views').blur();
+  ok('views kept', (await posts())[0].views === 1200);
+  await shot('post-6-posted');
+
+  await page.click('#ready-spread'); await at('spread');
+  ok('no Reddit or X without a link', await page.locator('#spread-subs a[href], #spread-x a[href]').count() === 0);
+  await page.fill('#spread-link', 'https://example.com/watch/a');
+  ok('other links refused', await page.isVisible('#spread-bad') && await page.locator('#spread-subs a[href]').count() === 0);
+  await page.fill('#spread-link', 'https://www.redgifs.com/watch/someclip?x=1');
+  await page.fill('#spread-title', 'Not for you & me');
+  const hrefs = await page.$$eval('#spread-subs a, #spread-x a', (a) => a.map((x) => x.href));
+  ok('Reddit and X are filled in', hrefs.length > 2 && hrefs.every((h) => { const u = new URL(h); return /^(www\.reddit|x)\.com$/.test(u.host) && u.searchParams.get('url') === 'https://www.redgifs.com/watch/someclip' && (u.searchParams.get('title') || u.searchParams.get('text')) === 'Not for you & me'; }), hrefs.join(' '));
+  await shot('post-7-spread');
+
+  await open('mine');
+  await page.fill('#mine-user', 'me@example.com'); await page.locator('#mine-user').blur();
+  ok('email refused and not kept', await page.isVisible('#mine-bad') && !(await page.evaluate(() => localStorage['clip-cover-posts'])).includes('example.com'));
+  await page.fill('#mine-user', '@some_name'); await page.locator('#mine-user').blur();
+  ok('profile link', await page.getAttribute('#mine-open', 'href') === 'https://www.redgifs.com/users/some_name' && await page.isHidden('#mine-bad'));
+  await shot('post-8-mine');
+
+  // A second one, the quick way.
+  await page.evaluate(() => { const c = window.__clips[0]; delete c.post; });
+  const id = await page.evaluate(() => window.__clips[0].id);
+  await open(`post/${id}`); await page.click('#post-again');
+  ok('same as last time', /Blowjob, Dancing/.test(await page.textContent('#post-rows')));
+  await page.click('#post-next'); await at('niches'); await page.click('label:has(#post-ok)'); await page.click('#post-add'); await at('cover');
+  await page.reload(); await page.waitForFunction(() => document.body.dataset.ready === '1');
+  await open('posts');
+  ok('kept after closing', await page.locator('#posts-list a').count() === 1 && await page.textContent('#posted-count') === '1' && await page.textContent('#mine-now') === 'some_name');
+  await page.locator('#posts-list a').click(); await at('ready');
+  await page.click('#ready-remove'); await at('posts');
+  ok('taken off', (await posts()).length === 1 && await page.isVisible('#posts-none'));
+  await page.locator('#says button').click();
+  ok('and put back', (await posts()).length === 2 && await page.locator('#posts-list a').count() === 1);
+  ok('links to clips long gone do not break', await page.evaluate(async () => { location.hash = 'post/nope'; await new Promise((r) => setTimeout(r, 200)); return document.body.dataset.page; }) === 'cover');
 };

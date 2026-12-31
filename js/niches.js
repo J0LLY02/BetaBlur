@@ -1,7 +1,8 @@
 // RedGIFs Niches worth suggesting. A snapshot from December 2026 of the public
 // Niche pages on clipsins.com: address, name, members, new clips a day, audiences
 // (s straight, g gay, l lesbian, t trans, b bisexual). `needs` is ours: tags that
-// must all be on the clip ('+'), with alternatives split by '|'. `hidden` is ours
+// must all be on the clip ('+'), with alternatives split by '|'. PMV is not a tag:
+// it means the clip came from the PMV maker. `hidden` is ours
 // too: the Niche is about this part, so a clip that covers it does not belong
 // ('any': the Niche takes no covered clips). Both follow each Niche's description.
 const ROWS = [
@@ -63,8 +64,42 @@ const ROWS = [
   ['anal-sex', 'Anal Sex', 331900, 840, 'sgltb', 'Anal', 'anus'],
   ['creampies', 'Creampies', 393800, 44, 's', 'Creampie', 'genitals'],
   ['transparent-clothing', 'Transparent Clothing', 205500, 40, 'slb', 'See Through Clothing'],
+  ['beta-safe-snowbunnies', 'Beta Safe Snowbunnies', 1700, 2.4, 's', 'Censored+BBC+Non-nude'],
+  ['bnwo-movement', 'BNWO Movement', 29500, 12, 's', 'BBC+Interracial'],
+  ['bnwo-whiteboys', 'BNWO Whiteboys', 10100, 8.1, 'gtb', 'BBC+Sissy'],
+  ['bbc-cuckold', 'BBC Cuckold', 54300, 29, 'sb', 'BBC+Cuckold|BBC+Hotwife'],
+  ['bbc-blowjob', 'BBC Blowjob', 40100, 17, 's', 'BBC+Blowjob'],
+  ['bbc-slut', 'BBC Slut', 39700, 49, 'sgtb', 'BBC'],
+  ['bbc-worship', 'BBC Worship', 8000, 11, 's', 'BBC+Blowjob|BBC+Handjob'],
+  ['bbc-missionary', 'BBC Missionary', 9400, 8.6, 's', 'BBC+Missionary'],
+  ['bbc-sissy', 'BBC-Sissy', 27300, 6.8, 'gtb', 'BBC+Sissy'],
+  ['sissy-chastity', 'Sissy Chastity', 42100, 7.2, 't', 'Sissy+Chastity'],
+  ['sissy-training', 'FemDom Sissy Training', 24700, 10, 'gtb', 'Sissy+Femdom'],
+  ['chastity-cuckolding', 'Chastity Cuckolding', 25000, 6.5, 'stb', 'Chastity+Cuckold'],
+  ['femdom-chastity', 'FemDom Chastity', 10800, 21, 'stb', 'Femdom+Chastity'],
+  ['hotwife-lifestyle', 'Hotwife Lifestyle', 277600, 180, 'slb', 'Hotwife'],
+  ['watching-cucks', 'Watching Cucks', 9000, 3.3, 'sb', 'Cuckold'],
+  ['pmv-clips', 'PMV Clips', 21900, 2.9, 'slb', 'PMV+Dancing'],
+  ['tik-tok', 'Tik Tok', 440400, 300, 'sgltb', 'TikTok'],
   ['ruined-orgasms', 'Ruined Orgasms', 15900, 3, 'sgltb', 'Ruined Orgasm'],
 ];
 export const NICHES = ROWS.map(([slug, name, members, daily, who, needs, hidden]) => ({
   slug, name, members, daily, who, hidden, needs: needs.split('|').map((n) => n.split('+')),
 }));
+
+// Groups on Reddit worth trying, from clipsins.com's public list, December 2026.
+// All of them had new posts then. Their own rules were not checked. `needs` as above.
+export const SUBS = [
+  ['CensoredFetish', 'Censored'],
+  ['BetaSafeHeaven', 'Censored+Beta'],
+  ['HouseOfBNWO', 'BBC+Interracial'],
+  ['Bbccuckolding', 'BBC+Cuckold'],
+  ['CuckoldCaptions', 'Cuckold+Caption'],
+  ['ChastityCuckolding', 'Chastity+Cuckold'],
+  ['HotwivesCuckold', 'Hotwife|Cuckold'],
+  ['SissyChastity', 'Sissy+Chastity'],
+  ['chastity', 'Chastity'],
+  ['FemdomHumiliation', 'Femdom+Humiliation|SPH'],
+  ['femdomcaptions', 'Femdom+Caption'],
+  ['TeaseAndDenial', 'Tease'],
+].map(([name, needs]) => ({ name, needs: needs.split('|').map((n) => n.split('+')) }));
