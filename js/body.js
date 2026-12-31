@@ -282,6 +282,20 @@ export function tinyOf(px, n) {
 export const apart = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]); return d / a.length; };
 export const JUMP = 14; // this different (of 255) between two looks: the clip may have cut to another shot
 
+const ALIKE = 0.6; // measured: a dancer keeps two looks above 0.7, a cut drops them below 0.55
+/** How alike two tinyOf pictures are in shape, whatever their brightness: 1 = the same. */
+function alike(a, b) {
+  let n = 0; let ma = 0; let mb = 0;
+  const on = (i) => a[i] > 0.5 || b[i] > 0.5; // leaves out the black border
+  for (let i = 0; i < a.length; i++) if (on(i)) { n++; ma += a[i]; mb += b[i]; }
+  ma /= n || 1; mb /= n || 1;
+  let ab = 0; let aa = 0; let bb = 0;
+  for (let i = 0; i < a.length; i++) if (on(i)) { const p = a[i] - ma; const q = b[i] - mb; ab += p * q; aa += p * p; bb += q * q; }
+  return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
+}
+/** Whether the clip cuts to another shot between these two tinyOf pictures. A fast arm changes a lot too, but not the shape of it all. */
+export const isCut = (a, b) => apart(a, b) > JUMP && alike(a, b) < ALIKE;
+
 /** The last look at or before t, by number. */
 function lookAt(bodies, t) {
   let k = 0;
@@ -312,7 +326,7 @@ export function createKeeper(width, height) {
   return ({ px, person, head, skin }, dets) => {
     const his = split(px, person, dets);
     const tiny = tinyOf(px, N);
-    const cut = !!last && apart(last, tiny) > JUMP;
+    const cut = !!last && isCut(last, tiny);
     last = tiny;
     // Two values to a byte: person and head, 0..15 each.
     const p = new Uint8Array(w * h);
@@ -328,6 +342,27 @@ export function createKeeper(width, height) {
   };
 }
 
+const F = N / 4;
+const fastOnes = new WeakMap(); // both frames between two looks ask for the same
+/** Where skin came or went between two looks and a little round it, in F x F squares. Null: nowhere. */
+function fastSpots(a, b) {
+  const known = fastOnes.get(a);
+  if (known?.b === b) return known.spots;
+  let spots = null;
+  for (let Y = 0; Y < F; Y++) {
+    for (let X = 0; X < F; X++) {
+      let n = 0;
+      for (let y = Y * 4; y < Y * 4 + 4; y++) for (let i = y * N + X * 4, end = i + 4; i < end; i++) if (Math.abs((a.skin[i] >> 4) - (b.skin[i] >> 4)) > 7) n++;
+      if (n < 14) continue; // thin edges do not count
+      spots ??= new Uint8Array(F * F);
+      for (let y = Math.max(0, Y - 3); y <= Math.min(F - 1, Y + 3); y++) spots.fill(1, y * F + Math.max(0, X - 3), y * F + Math.min(F - 1, X + 3) + 1);
+    }
+  }
+  fastOnes.set(a, { b, spots });
+  return spots;
+}
+const BY_COLOUR = 28; // for glass.js: hide what is skin-coloured here, but not the room
+const IN_BOX = 40; // the same in a box round a part: even if the room is that colour too
 /**
  * Where to put glass at time t, for glass.js: N x N sets of [skin, must hide,
  * leave alone, anyone], bottom row first. `boxes` are ticked parts: the person inside them is always
@@ -370,6 +405,19 @@ export function glassAt(bodies, t, { head: keepHead, men, boxes, side = null }) 
       out[j + 2] = keepHead ? Math.min(255, (face / total) * 255) : face > total * 0.5 ? 40 : 0; // 40: a face, for glass.js
     }
   }
+  // An arm that is only here in one of the two looks moves fast: round there, go by the colour of her skin.
+  const fast = near[0] !== near[1] && fastSpots(near[0], near[1]);
+  if (fast) {
+    for (let y = 0; y < N; y++) {
+      const from = (N - 1 - y) * N;
+      const Y = Math.floor(((y + 0.5) / N) * h) * w;
+      for (let x = 0; x < N; x++) {
+        if (!fast[(y >> 2) * F + (x >> 2)]) { x |= 3; continue; }
+        const at = Y + Math.floor(((x + 0.5) / N) * w);
+        if (Math.min(near[0].p[at], near[1].p[at]) >> 4 < 9) out[(from + x) * 4 + 1] = BY_COLOUR; // not over her clothes and hair
+      }
+    }
+  }
   for (const b of boxes) {
     const x0 = Math.max(0, Math.floor(b.x * N));
     const y0 = Math.max(0, Math.floor(b.y * N));
@@ -381,10 +429,13 @@ export function glassAt(bodies, t, { head: keepHead, men, boxes, side = null }) 
     };
     let sum = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) sum += seen(x, y);
-    const all = sum < 0.45 * (x1 - x0) * (y1 - y0);
+    // A box reaches past her: only hide her in it. If hardly anyone is seen there, hide it all, but as an oval: square corners show.
+    const all = sum < 0.2 * (x1 - x0) * (y1 - y0);
     for (let y = y0; y < y1; y++) {
       for (let x = x0; x < x1; x++) {
-        if (all || seen(x, y) > 0.3) out[((N - 1 - y) * N + x) * 4 + 1] = Math.max(out[((N - 1 - y) * N + x) * 4 + 1], b.hide ?? 255);
+        const oval = all && ((x + 0.5 - (b.x + b.w / 2) * N) / (b.w * N / 2)) ** 2 + ((y + 0.5 - (b.y + b.h / 2) * N) / (b.h * N / 2)) ** 2 < 1;
+        const j = ((N - 1 - y) * N + x) * 4 + 1;
+        out[j] = Math.max(out[j], oval || seen(x, y) > 0.3 ? b.hide ?? 255 : IN_BOX);
       }
     }
   }

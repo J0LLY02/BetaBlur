@@ -1,19 +1,8 @@
 // Where the picture cuts to something else, so covers can stop dead there.
-import { JUMP, apart } from './body.js';
+import { apart, isCut } from './body.js';
 
-const ALIKE = 0.6; // measured: a dancer keeps two looks above 0.7, a cut drops them below 0.55
 const FLAT = 8; // a flash or a black frame says nothing about the shot
 
-/** How alike two tinyOf pictures are in shape, whatever their brightness: 1 = the same. */
-function alike(a, b) {
-  let n = 0; let ma = 0; let mb = 0;
-  const on = (i) => a[i] > 0.5 || b[i] > 0.5; // leaves out the black border
-  for (let i = 0; i < a.length; i++) if (on(i)) { n++; ma += a[i]; mb += b[i]; }
-  ma /= n || 1; mb /= n || 1;
-  let ab = 0; let aa = 0; let bb = 0;
-  for (let i = 0; i < a.length; i++) if (on(i)) { const p = a[i] - ma; const q = b[i] - mb; ab += p * q; aa += p * p; bb += q * q; }
-  return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
-}
 function isFlat(a) {
   let n = 0; let m = 0; let v = 0;
   for (const x of a) if (x > 0.5) { n++; m += x; }
@@ -33,7 +22,7 @@ export function cutsIn(frames) {
   let before = null;
   for (const f of frames) {
     if (f.tiny && !isFlat(f.tiny)) {
-      if (last && apart(last, f.tiny) > JUMP && alike(last, f.tiny) < ALIKE) cuts.push({ from: before.t, to: f.t, a: last, b: f.tiny });
+      if (last && isCut(last, f.tiny)) cuts.push({ from: before.t, to: f.t, a: last, b: f.tiny });
       last = f.tiny;
     }
     before = f;

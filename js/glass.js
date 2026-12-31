@@ -20,11 +20,18 @@ vec2 cloth(vec3 q, vec4 m, vec4 n, vec4 f) {
   return known * vec2(max(bright, dark), smoothstep(.98, 1.08, hue) * max(smoothstep(.2, .32, l), smoothstep(.62, .68, m.g))); // [surely, maybe]
 }
 // All of it: skin, spots beside it that have its colour, and what must be hidden.
-float glass(vec3 q, vec2 k, vec4 m, vec4 n, vec4 f) {
-  if (m.r <= .04 && m.g <= .2 && n.a <= .1) return 0.; // nobody near: what follows would say the same
+float glass(vec3 q, vec2 k, vec4 m, vec4 n, vec4 f, vec3 behind) {
+  if (m.r <= .04 && m.g <= .05 && n.a <= .1) return 0.; // nobody near: what follows would say the same
   vec3 d = q - n.rgb / max(n.a, .02); float l = lum(d);
   float alike = 1. - smoothstep(.06, .11, length(vec2(l * .5, length(d - l) * 1.8)));
   float skin = max(base(q, k, m), smoothstep(.1, .3, n.a) * alike * (1. - smoothstep(.15, .5, m.b)));
+  // Where she may be (.11 in m.g): what has the colour of her skin nearby, in any light.
+  if (m.g > .05) {
+    vec3 far = f.rgb / max(f.a, .005), dq = q / max(lum(q), .02) - far / max(lum(far), .02); float light = lum(q) / max(lum(far), .02);
+    float same = (1. - smoothstep(.09, .15, length(dq))) * smoothstep(.3, .45, light) * (1. - smoothstep(1.5, 1.9, light)) * smoothstep(.01, .04, f.a);
+    same *= max(smoothstep(.1, .2, length(q - behind)), smoothstep(.12, .15, m.g)); // not the room itself, unless in a box (.16)
+    skin = max(skin, smoothstep(.05, .1, m.g) * same);
+  }
   // Eyes and lips are not skin-coloured, but go with the face (.16 in m.b).
   float face = smoothstep(.06, .14, m.b) * (1. - smoothstep(.2, .3, m.b)) * smoothstep(.6, .85, m.r);
   skin = max(skin, face);
@@ -46,7 +53,7 @@ const PASSES = {
   crowd: 'void main() { o = vec4(texture(c, v).a); }',
   // What is glass, and how bright she is there.
   skin: `void main() { vec3 q = texture(a, v).rgb; vec4 m = texture(c, v);
-    float s = glass(q, texture(b, v).rg, m, texture(d, v), texture(e2, v)); o = vec4(s, lum(q) * s, m.g, 0); }`,
+    float s = glass(q, texture(b, v).rg, m, texture(d, v), texture(e2, v), texture(f2, v).rgb); o = vec4(s, lum(q) * s, m.g, 0); }`,
   // Her light and shade, 1 = as bright as the skin round it. Where a part is hidden only the
   // broad shape is used (from g2), so no detail of it is left.
   form: `void main() { vec4 n = texture(a, v), r = texture(b, v), f = texture(c, v), i = texture(d, v), g = texture(g2, v);
@@ -57,7 +64,7 @@ const PASSES = {
   show: `
   vec3 room(vec2 p) { p = clamp(p, .002, .998); return mix(texture(a, p).rgb, texture(e2, p).rgb, smoothstep(.02, .15, texture(h2, p).r)); }
   void main() { vec3 q = texture(a, v).rgb;
-    float s = glass(q, texture(b, v).rg, texture(c, v), texture(f2, v), texture(g2, v));
+    float s = glass(q, texture(b, v).rg, texture(c, v), texture(f2, v), texture(g2, v), texture(e2, v).rgb);
     vec4 h = texture(d, v);
     float wide = max(fwidth(h.r), .0015), band = h.a + (h.r - 1.) * .55, soft = max(fwidth(band) * 1.5, .004);
     if (s <= 0.) { o = vec4(q, 1); return; } // the rest is only for glass (fwidth must come before this)
@@ -71,9 +78,11 @@ const PASSES = {
     // The room behind the camera, seen in her curves.
     vec2 turn = curve * .16 + dome * 1.5; turn *= min(1., .45 / max(length(turn), .001));
     vec3 back = room(vec2(1. - v.x, v.y) + turn * up);
-    float l = lum(r); r = mix(r, vec3(l), .3);
+    // Warm colours of the room (an orange chair, a wooden floor) would look like bare skin through grey glass.
+    float l = lum(r); r = mix(r, vec3(l), .3 + .6 * smoothstep(.04, .2, r.r - r.b));
+    back = mix(back, vec3(lum(back)), .8 * smoothstep(.04, .2, back.r - back.b));
     r = mix(r, vec3(.84, .91, .92) * (.34 + .72 * l), .4) + .06;
-    r = 1. - (1. - r) * (1. - (.12 + .16 * smoothstep(.1, .7, lum(back))) * mix(back, vec3(lum(back)), .4));
+    r = 1. - (1. - r) * (1. - (.22 + .24 * smoothstep(.1, .7, lum(back))) * mix(back, vec3(lum(back)), .3));
     // Shade: folds, under the chest, between the legs.
     r *= 1. - .42 * (1. - smoothstep(.45, .95, h.g));
     r *= 1. - .25 * (1. - smoothstep(.45, .85, h.r));
@@ -203,7 +212,7 @@ export function createGlass() {
       blur('tone', 'wide', 0.05 * unit);
       pass('crowd', [frame, 'fit', mask], 'crowd');
       blur('crowd', 'crowd', 0.006 * unit);
-      pass('skin', [frame, 'fit', mask, 'tone', 'wide'], 'skin');
+      pass('skin', [frame, 'fit', mask, 'tone', 'wide', plate], 'skin');
       blur('skin', 'edge', 0.005 * unit);
       blur('skin', 'near', 0.012 * unit);
       blur('near', 'rim', 0.010 * unit);
