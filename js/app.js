@@ -12,7 +12,7 @@ import { $, el, go, goBack, goHome, here, linkTo, onPage, refreshPage, say, show
 import { setUpPmv } from './pmv.js';
 import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.27.1';
+export const VERSION = '1';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -38,7 +38,7 @@ function timings(clip, m) {
   const sec = (ms) => (ms / 1000).toFixed(1);
   const { all, ...rest } = m.clock;
   const text = [
-    `Betablur ${VERSION} timings`,
+    `Betablur V${VERSION} timings`,
     `clip: ${m.info.width} x ${m.info.height}, ${m.info.duration.toFixed(1)} s, ${m.count} frames, ${m.info.codec}`,
     `style: ${clip.asked?.style || settings.style}`,
     `total: ${sec(all)} s (${Object.entries(rest).map(([k, v]) => `${k} ${sec(v)}`).join(', ')})`,
@@ -50,7 +50,7 @@ function timings(clip, m) {
 }
 function report(title, details, holder = $('alerts')) {
   const text = [
-    `Betablur ${VERSION} problem report`,
+    `Betablur V${VERSION} problem report`,
     title,
     ...Object.entries(details).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`),
     ...phoneFacts(),
