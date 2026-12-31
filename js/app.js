@@ -132,11 +132,19 @@ function addCard(file, more) {
   clip.more.setAttribute('aria-label', `More for ${file.name || 'this clip'}`);
   clip.status = el('p', { className: 'status', textContent: 'Checking…' });
   clip.mark = el('p', { className: 'own', hidden: true });
-  clip.li.append(el('div', { className: 'clip-top' },
+  clip.pic = el('div', { className: 'pic', hidden: !!more.pmv });
+  clip.li.append(el('div', { className: 'clip-top' }, clip.pic,
     el('div', {}, el('strong', { textContent: file.name || 'Shared clip' }), clip.status, clip.mark), clip.more), clip.body);
   $('clips').append(clip.li);
   clips.push(clip);
   return clip;
+}
+/** Shows which clip it is, until there is a finished one to watch. */
+function showPicture(clip, picture) {
+  if (clip.picture) URL.revokeObjectURL(clip.picture);
+  clip.picture = picture && URL.createObjectURL(picture);
+  clip.pic.hidden = !picture;
+  clip.pic.replaceChildren(...(picture ? [el('img', { src: clip.picture, alt: '' })] : []));
 }
 /** `stay`: they came by themselves, so do not leave the page that is open. */
 function addFiles(list, stay = false) {
@@ -221,6 +229,13 @@ $('recent').onclick = $('web-add').onclick = async () => {
   }
 };
 
+// Everything but the clip being made can be used while a batch is going.
+const making = (c) => !!busy && busy.list[busy.index] === c;
+/** Its place among those still to come, or -1. */
+const placeOf = (c) => { const at = busy ? busy.list.lastIndexOf(c) : -1; return at > (busy?.index ?? 0) ? at : -1; };
+/** Takes it out of those still to come. */
+function unqueue(c) { const at = placeOf(c); if (at >= 0) busy.list.splice(at, 1); }
+
 const usable = () => clips.filter((c) => c.info && !c.pmv);
 /** Long videos nobody has decided about. Among other clips, all of each is covered. */
 const waitingLong = () => (clips.length > 1 ? clips.filter((c) => c.state === 'long') : []);
@@ -232,9 +247,10 @@ onPage('add', () => { document.querySelector('section[data-page=add]').append($(
 function refresh() {
   document.body.classList.toggle('busy', !!busy);
   document.body.classList.toggle('has-clips', clips.length > 0);
-  $('clip-rows').inert = !!busy;
-  $('save-all').hidden = !!busy || isPhone || clips.filter((c) => c.out).length < 2;
-  $('to-pmv').hidden = !!busy || !clips.some((c) => c.out && !c.pmv);
+  for (const c of clips) c.li.classList.toggle('making', making(c));
+  refreshPage('clip');
+  $('save-all').hidden = isPhone || clips.filter((c) => c.out).length < 2;
+  $('to-pmv').hidden = !clips.some((c) => c.out && !c.pmv);
   const make = $('go');
   make.classList.toggle('stop', !!busy);
   if (busy) { make.disabled = false; make.textContent = 'Stop'; return; }
@@ -296,7 +312,13 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function run(list) {
-  if (busy || !list.length) return;
+  if (!list.length) return;
+  if (busy) { // they go after the others
+    busy.many = true;
+    for (const c of list) if (placeOf(c) < 0) join(c);
+    say(`Added. ${list.length > 1 ? 'They start' : 'It starts'} when the others are done.`);
+    return;
+  }
   const many = list.length > 1;
   busy = { list, index: 0, many, save: many && $('auto').checked, left: createLeft(readTimings) };
   $('batch').hidden = true;
@@ -322,6 +344,7 @@ function next() {
     return;
   }
   takeChecked(clip);
+  clip.marks = clip.manual; // more may be drawn meanwhile
   clip.asked = structuredClone(settingsOf(clip));
   if (clip.full && isPhone && isWhole(clip.asked.style)) clip.asked = { ...structuredClone(pickedFor(clip)), style: 'pixelate', reverse: false }; // it would take a phone hours
   clip.began = Date.now();
@@ -343,11 +366,12 @@ function finishRun() {
   wake = null;
   $('progress').hidden = true;
   refresh();
-  if (held) { held = false; takeFiles().catch(notArrived); }
+  if (held) { held = false; takeFiles(true).catch(notArrived); }
   if (sent.length) addFiles(sent.splice(0), true);
 }
 /** Says how a batch went, and leaves it on the page. */
-function sumUp({ list, save }) {
+function sumUp({ list: made, save }) {
+  const list = [...new Set(made)]; // some are made again
   const good = list.filter((c) => c.state === 'done').length;
   const bad = list.length - good;
   $('batch').textContent = `${good} of ${list.length} clips covered${save && good ? ' and saved to your Downloads' : ''}.${bad ? ` ${bad} had a problem: scroll down to see why.` : ''}`;
@@ -401,7 +425,8 @@ function onWorker(m) {
   if (m.type === 'cut') { if (clip) trimmed(clip, m); return; }
   if (m.type === 'waiting') { $('stage').textContent = 'Paused by Android'; $('left').textContent = ''; background.say('Paused. Open Betablur to carry on.'); return; }
   if (m.type === 'ready') { alive = true; starts = 0; document.body.dataset.ready = '1'; return; }
-  if (!clip) { if (m.type !== 'probed') advance(); return; }
+  if (!clip) return; // it was removed
+  if (m.type === 'picture') { showPicture(clip, m.picture); return; }
   if (m.type === 'probed') {
     if (m.long) {
       clip.state = 'long';
@@ -424,7 +449,8 @@ function onWorker(m) {
     refreshPage('clip');
     clip.prepared = { style: settingsOf(clip).style, eyes: needsEyes(settingsOf(clip)) };
     prepare(clip);
-    if (busy?.many && !clip.part) join(clip);
+    if (busy?.many && (clip.rejoin || !clip.part)) join(clip);
+    clip.rejoin = false;
   } else if (m.type === 'done') {
     clip.state = 'done';
     if (clip.pmv) showPmv(clip, m);
@@ -446,9 +472,10 @@ function onWorker(m) {
 
 /** Clips added while a batch is going are part of it. */
 function join(clip) {
-  if (!worthIt(clip)) return;
+  if (!clip.pmv && !worthIt(clip)) return;
   busy.list.push(clip);
   clip.status.textContent = 'Waiting…';
+  if (clip.pmv && !clip.out) clip.body.replaceChildren();
 }
 
 /** Covers a whole long video instead of a part of it. */
@@ -504,7 +531,7 @@ function showChecks(clip) {
 }
 onPage('check', (id) => {
   const clip = clipCalled(id);
-  if (!clip?.result?.doubts?.length || busy) return false;
+  if (!clip?.result?.doubts?.length || making(clip)) return false;
   closeCheck = openCheck(clip, {
     report,
     done: () => { goHome(); if (clip.checked.length) run([clip]); else say('All checked.'); },
@@ -517,7 +544,7 @@ function showResult(clip, m) {
   const film = finished(clip, m.file, `${base}-covered.mp4`);
   clip.plan = m.plan;
   clip.used = clip.full ? structuredClone(settingsOf(clip)) : clip.asked;
-  clip.manual.forEach((mark, i) => { if (m.paths[i]) mark.path = m.paths[i]; });
+  clip.marks.forEach((mark, i) => { if (m.paths[i]) mark.path = m.paths[i]; });
   const { file: _, plan: __, paths: ___, ...rest } = m;
   // Moments that were fine last time are still fine.
   if (rest.doubts) rest.doubts = rest.doubts.filter((d) => !clip.fine.some((f) => sameDoubt(d, f)));
@@ -550,6 +577,7 @@ onPage('clip', (id) => {
   const row = (text, onclick, look = 'row') => el('button', { className: look, textContent: text, onclick });
   const poster = posterOf((clip.whole || clip.file).name || '');
   $('clip-name').textContent = `${clip.file.name || 'Shared clip'}${clip.info ? `, ${clip.info.width} × ${clip.info.height}` : ''}`;
+  if (making(clip)) { $('clip-rows').replaceChildren(el('p', { className: 'row', textContent: 'It is being made now. You can change it when it is done.' })); return; }
   $('clip-rows').replaceChildren(...[
     clip.info && !clip.pmv ? el('a', { className: 'row', href: linkTo('own', clip.id) }, 'Settings for this clip', el('span', { className: 'now', textContent: clip.own ? 'Its own' : 'Usual' })) : null,
     clip.plan && clip.info && !clip.full ? row('Add or remove covers', () => edit(clip)) : null,
@@ -567,8 +595,10 @@ function edit(clip) {
   openEditor(clip, { report, outline, follow, save: (c) => { goHome(); run([c]); } });
 }
 function removeClip(clip) {
+  unqueue(clip);
   worker.postMessage({ type: 'forget', id: clip.id, file: clip.length > LONGEST ? clip.whole || clip.file : null });
   if (clip.url) URL.revokeObjectURL(clip.url);
+  if (clip.picture) URL.revokeObjectURL(clip.picture);
   clips.splice(clips.indexOf(clip), 1);
   clip.li.remove();
   forgetPost(clip);
@@ -579,7 +609,6 @@ setUpLooks(about.open, about.leave);
 setUpPosts(clipCalled);
 setUpPmv({
   clips: () => clips.filter((c) => c.out && !c.pmv),
-  busy: () => !!busy,
   /** `ask()` gives what to join, when it is time to. */
   make: (ask) => {
     const n = clips.filter((c) => c.pmv).length;
@@ -637,7 +666,7 @@ let closeTrim = () => {};
 let closeCheck = () => {};
 onPage('trim', (id) => {
   const clip = clipCalled(id);
-  if (!clip?.length || busy || clip.trimming) return false;
+  if (!clip?.length || making(clip) || clip.trimming) return false;
   openTrim(clip);
 }, () => closeTrim());
 function openTrim(clip) {
@@ -684,6 +713,9 @@ function openTrim(clip) {
   };
   use.onclick = () => {
     film.pause();
+    if (making(clip)) { goHome(); say('It is being made now. You can trim it when it is done.'); return; }
+    unqueue(clip);
+    clip.rejoin = !!busy?.many;
     clip.body.inert = true;
     goHome();
     clip.trimming = { start, long, info: clip.info, full: clip.full };
@@ -710,7 +742,7 @@ function trimmed(clip, m) {
   clip.body.inert = false;
   const part = clip.trimming;
   clip.trimming = null;
-  if (m.error) { clip.state = 'error'; clip.info = part.info; showError(clip, m.error); refresh(); return; } // the clip itself is still fine
+  if (m.error) { clip.rejoin = false; clip.state = 'error'; clip.info = part.info; showError(clip, m.error); refresh(); return; } // the clip itself is still fine
   // The old finished clip and covers belong to the old part.
   worker.postMessage({ type: 'forget', id: clip.id, cut: false });
   if (clip.url) URL.revokeObjectURL(clip.url);
@@ -843,7 +875,7 @@ async function takeShared(search) {
   } else if (how === '1') await takeFiles();
   else if (how) report(NOT_ARRIVED, { stage: 'sharing in', error: how });
 }
-async function takeFiles() {
+async function takeFiles(stay = false) {
   const cache = await caches.open('shared-in');
   const files = [];
   for (const req of await cache.keys()) {
@@ -852,7 +884,7 @@ async function takeFiles() {
     files.push(new File([blob], decodeURIComponent(res.headers.get('x-name') || 'clip.mp4'), { type: blob.type }));
     await cache.delete(req);
   }
-  if (files.length) addFiles(files);
+  if (files.length) addFiles(files, stay);
   else report(NOT_ARRIVED, { stage: 'sharing in', error: 'empty' });
 }
 
