@@ -68,9 +68,11 @@ export function shareLooks(team, detector) {
   const both = {
     size: team.size + (detector.shares ? 1 : 0),
     byChip: 0, // how many the graphics chip did
+    /** Set while the clip is being saved: that needs this worker and the graphics chip, and each look here would hold it up. */
+    saving: false,
     /** `sample` stays yours to close. */
     async look(sample, eyes) {
-      if (busy || failed || !detector.shares) return team.look(sample, { eyes });
+      if (busy || failed || both.saving || !detector.shares) return team.look(sample, { eyes });
       busy = true;
       const own = sample.clone();
       try {

@@ -25,6 +25,8 @@ let conversion = null;
 let hidden = false; // is the page in the background now?
 let wasHidden = false; // has it been, since this clip started?
 let onVisible = null;
+let away = 0; // ms the page was not on screen while the clip was being made
+let left = null; // since when it has not been
 let clock = {}; // where the time went for the clip being made, in ms
 const spent = (name, since) => { clock[name] = (clock[name] || 0) + performance.now() - since; };
 const scans = new Map(); // clip id -> what was seen in it, so exporting again is quick
@@ -462,7 +464,9 @@ async function exportClip(id, file, data, settings, manual, report, careful, sta
       plan = makePlan(data.seen(), settings);
       if (isWhole(settings.style)) Object.assign(plan, data.looks[settings.style]);
     };
+    const waited = performance.now();
     await planTo(data.t0);
+    if (planned) spent('finding', waited); // the first few seconds of the clip
     const total = data.done ? data.count : Math.max(1, Math.round(info.duration * data.fps));
     const W = Math.ceil(info.width / 2) * 2;
     const H = Math.ceil(info.height / 2) * 2;
@@ -530,7 +534,8 @@ async function exportClip(id, file, data, settings, manual, report, careful, sta
     }
     checkStop();
     const began = performance.now();
-    await conversion.execute();
+    if (data.shared) data.shared.saving = true;
+    try { await conversion.execute(); } finally { if (data.shared) data.shared.saving = false; }
     spent('saving', began);
     checkStop();
     if (planned) {
@@ -642,6 +647,8 @@ async function run({ id, file, settings, manual, full, pmv, lean }) {
     clock = {};
     const began = performance.now();
     wasHidden = hidden;
+    away = 0;
+    left = hidden ? began : null;
     if (pmv) {
       postMessage({ type: 'done', id, ...await runPmv({ id, ...pmv }, report) });
       return;
@@ -690,7 +697,7 @@ async function run({ id, file, settings, manual, full, pmv, lean }) {
       if (scans.has(id)) delete scans.get(id).looks;
       Object.assign(result, { plan: null, doubts: [] });
     }
-    postMessage({ type: 'done', id, ...result, clock: Object.fromEntries(Object.entries(clock).map(([k, v]) => [k, Math.round(v)])), outlines: note, chip: detector?.gpuNote + (scans.get(id)?.shared?.byChip ? `, helped with ${scans.get(id).shared.byChip} of ${scans.get(id).frames.length} looks` : ''), team: crew ? crew.size : 0, engine: detector?.kind, step: scans.get(id)?.step });
+    postMessage({ type: 'done', id, ...result, clock: Object.fromEntries(Object.entries(clock).map(([k, v]) => [k, Math.round(v)])), outlines: note, away: Math.round(away + (left === null ? 0 : performance.now() - left)), chip: detector?.gpuNote + (scans.get(id)?.shared?.byChip ? `, helped with ${scans.get(id).shared.byChip} of ${scans.get(id).frames.length} looks` : ''), team: crew ? crew.size : 0, engine: detector?.kind, step: scans.get(id)?.step });
   } catch (e) {
     if (stopping) postMessage({ type: 'stopped', id });
     else postMessage({ type: 'error', id, error: describe(e, stage) });
@@ -742,6 +749,8 @@ onmessage = ({ data: m }) => {
     conversion?.cancel().catch(() => {});
   } else if (m.type === 'hidden') {
     hidden = m.hidden;
+    if (hidden) left ??= performance.now();
+    else if (left !== null) { away += performance.now() - left; left = null; }
     if (hidden) wasHidden = true;
     else onVisible?.();
   } else if (m.type === 'forget') {

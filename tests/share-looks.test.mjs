@@ -49,3 +49,12 @@ test('without a graphics chip to share with, only the helpers look', async () =>
   assert.equal(both.size, 4);
   assert.deepEqual(await both.look(make(1), false), { by: 'main' });
 });
+test('while a clip is being saved, only the helpers look', async () => {
+  const { make } = samples();
+  const crew = team(1);
+  const both = shareLooks(crew, { shares: true, async detect() { return { by: 'chip' }; } });
+  both.saving = true;
+  assert.deepEqual(await both.look(make(1), true), { by: 'main' });
+  both.saving = false;
+  assert.deepEqual(await both.look(make(2), true), { by: 'chip' });
+});
