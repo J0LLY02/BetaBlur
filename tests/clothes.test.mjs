@@ -31,7 +31,7 @@ test('a top coming off is covered, from the first faint look', () => {
 
 test('faint looks stay covered while something clearly bare is near', () => {
   const frames = look((i) => (i === 30 || i === 31 ? [cleavage(0.7)] : [top(0.5), cleavage(0.3)]));
-  assert.ok(covered(frames) >= 24);
+  assert.ok(covered(frames) >= 12);
 });
 
 test('one glitch, however sure, does not spoil it', () => {
@@ -80,4 +80,36 @@ test('a blip counts if there is a trace of it before or after, or she was not in
   assert.ok(covered(look((i) => (i === 30 ? [face, cleavage(0.33)] : i === 32 ? [face, cleavage(0.07)] : [face]))) > 0);
   assert.ok(covered(look((i) => (i === 30 ? [face, cleavage(0.33)] : i < 30 ? [] : [face]))) > 0);
   assert.ok(covered(look((i) => (i === 30 ? [face, cleavage(0.5)] : [face]))) > 0);
+});
+
+// A tie: the same place looks as bare as it looks dressed.
+const tie = (b = 0.5, t = 0.45) => [top(t), { ...top(), c: BARE, s: b }];
+test('a tie goes by how she looks when it is clear', () => {
+  assert.equal(covered(look((i) => (i < 28 ? tie(0.6) : [top()]))), 0);
+  assert.equal(covered(look((i) => (i < 30 ? [top()] : tie(0.6)))), 0);
+});
+
+test('a tie is covered when nothing clearer is seen, or it is clearly bare elsewhere', () => {
+  const all = look(() => tie());
+  assert.equal(covered(all), all.length);
+  assert.ok(covered(look((i) => (i < 20 ? [top()] : i < 40 ? tie() : [cleavage(0.7)]))) >= 40);
+});
+
+test('a tie in another shot, or on someone else, is covered', () => {
+  const tiny = (k) => Float32Array.from({ length: 256 }, (_, i) => 40 + (k === 1 ? i % 16 : 15 - (i % 16)) * 12);
+  const cut = look((i) => (i < 36 ? [top()] : tie())).map((f, i) => ({ ...f, tiny: tiny(i < 36 ? 1 : 7) }));
+  assert.ok(covered(cut) >= 24);
+  assert.equal(covered(cut.map(({ tiny: _, ...f }) => f)), 0); // the same without the cut
+  const far = () => tie().map((d) => ({ ...d, x: 0.72, w: 0.2 }));
+  const both = look((i) => [{ ...top(), x: 0.05, w: 0.2 }, ...(i % 2 ? far() : [])]);
+  assert.equal(covered(both), both.length);
+});
+
+test('high sensitivity covers a tie whatever the rest looks like', () => {
+  assert.ok(covered(look((i) => (i < 28 ? tie(0.6) : [top()])), { sensitivity: 80 }) >= 28);
+});
+
+test('one sure look covers its own moment, not the seconds around it', () => {
+  const n = covered(look((i) => (i === 59 ? [{ ...cleavage(0.67) }] : i > 40 ? tie() : [top()])));
+  assert.ok(n >= 1 && n <= 8, `${n}`);
 });

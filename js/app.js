@@ -15,7 +15,7 @@ import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.2.4';
+export const VERSION = '1.2.5';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {

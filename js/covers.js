@@ -239,7 +239,8 @@ export function leaveClothes(frames, shotOf = () => 0) {
 }
 
 const CLEAR = 0.5; // surely bare
-const UNDRESSING = 1; // that long before and after something surely bare, nothing is taken for clothes
+const WINDOW = 3; // seconds either side that settle a tie. LOOKAHEAD must leave room for it
+const UNDRESSING = 0.5; // that long before and after something surely bare, nothing is taken for clothes
 
 /** How much of `d` is inside `o`, 0..1. */
 function inside(d, o) {
@@ -251,10 +252,11 @@ function inside(d, o) {
 /**
  * For the styles that cover single parts, where a mistake would show: drops a faint "bare" on someone dressed,
  * like cleavage above a top. The same place must look clearly dressed in the same picture, or it must be a single
- * odd look, unlike the ones before and after. Never near something surely bare, and never for bums: those are often
+ * odd look, unlike the ones before and after. A tie, just as bare as dressed, goes by how the same place looks when it
+ * is clear, a few seconds either side; `careful` covers every tie. Never near something surely bare, and never for bums: those are often
  * taken for dressed.
  */
-export function leaveCleavage(frames, shotOf = () => 0) {
+export function leaveCleavage(frames, shotOf = () => 0, careful = false) {
   const shots = frames.map((f) => shotOf(f.t));
   const pairs = DRESSED.slice(0, 2);
   const best = frames.map(({ dets }) => pairs.map((pair) => pair.map((c) => Math.max(0, ...dets.filter((d) => d.c === c).map((d) => d.s)))));
@@ -264,11 +266,22 @@ export function leaveCleavage(frames, shotOf = () => 0) {
     for (const step of [-1, 1]) for (let j = i + step; frames[j] && shots[j] === shots[i] && Math.abs(frames[j].t - frames[i].t) <= far; j += step) out.push(j);
     return out;
   };
-  /** Is the place of `d` clearly dressed in that look? */
-  const isDressed = (j, which, d) => {
-    const at = (c) => Math.max(0, ...frames[j].dets.filter((o) => o.c === c && inside(d, o) > 0.6).map((o) => o.s));
-    const clothed = at(pairs[which][1]);
-    return clothed >= 0.4 && clothed >= at(pairs[which][0]) * 1.5;
+  /** How bare and how dressed the place of `d` looks in that look. */
+  const place = (j, which, d, fits = (o) => inside(d, o) > 0.6) => pairs[which].map((c) => Math.max(0, ...frames[j].dets.filter((o) => o.c === c && fits(o)).map((o) => o.s)));
+  const dressed = ([bare, clothed]) => clothed >= 0.4 && clothed >= bare * 1.5;
+  const isDressed = (j, which, d) => dressed(place(j, which, d));
+  /** As bare as it is dressed, on someone who is clearly dressed around then and hardly ever clearly bare. */
+  const settledTie = (i, which, d) => {
+    const [bare, clothed] = place(i, which, d);
+    if (careful || clothed < Math.max(0.2, bare * 0.4)) return false;
+    let yes = 0;
+    let no = 0;
+    for (const j of near(i, WINDOW)) {
+      const [b, c] = place(j, which, d, (o) => match(d, o) > 0.3);
+      if (dressed([b, c])) yes++;
+      else if (b >= 0.4 && c < b * 0.4) no++;
+    }
+    return yes >= 6 && no * 10 <= yes;
   };
   /** The two looks before and the two after, if it is all one shot. */
   const beside = (i) => {
@@ -282,13 +295,15 @@ export function leaveCleavage(frames, shotOf = () => 0) {
     return others.every((j) => isDressed(j, which, d))
       || d.s < 0.4 && others.every((j) => !best[j][which][0] && frames[j].dets.some((o) => o.s >= 0.4));
   };
-  const sure = frames.map((f, i) => pairs.map(([bare], which) => f.dets.some((d) => d.c === bare && d.s >= CLEAR && !odd(i, which, d))));
+  const sure = frames.map((f, i) => pairs.map(([bare], which) => f.dets.some((d) => d.c === bare && d.s >= CLEAR && !odd(i, which, d) && !settledTie(i, which, d))));
+  // One look alone keeps only itself covered. Two close together speak for what is around them.
+  const surely = sure.map((s, i) => s.map((yes, which) => yes && near(i, 0.3).some((j) => sure[j][which])));
   return frames.map((f, i) => {
     const dets = f.dets.filter((d) => {
       const which = pairs.findIndex(([bare]) => bare === d.c);
       if (which < 0) return true;
-      if ([i, ...near(i, UNDRESSING)].some((j) => sure[j][which])) return true;
-      return !(d.s < CLEAR && isDressed(i, which, d)) && !odd(i, which, d);
+      if (sure[i][which] && d.s >= CLEAR || [i, ...near(i, UNDRESSING)].some((j) => surely[j][which])) return true;
+      return !(d.s < CLEAR && isDressed(i, which, d)) && !odd(i, which, d) && !settledTie(i, which, d);
     });
     return dets.length === f.dets.length ? f : { ...f, dets };
   });
@@ -480,7 +495,7 @@ export function makePlan(all, settings) {
   }
   const only = (test, list = frames) => list.map((f) => ({ ...f, dets: f.dets.filter(test) }));
   const seen = only((d) => !d.cage); // a chastity cage is never covered
-  const plan = { cuts, tracks: buildTracks((settings.style === 'glass' ? leaveClothes : leaveCleavage)(seen, (t) => shotAt(cuts, t)), settings, false, cuts), men: [], hers: [] };
+  const plan = { cuts, tracks: buildTracks((settings.style === 'glass' ? leaveClothes : leaveCleavage)(seen, (t) => shotAt(cuts, t), settings.sensitivity > 70), settings, false, cuts), men: [], hers: [] };
   // Only where it is him, not her misread as him.
   const his = only((d) => d.cage || settings.men && d.male);
   if (his.some((f) => f.dets.length)) {
