@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { LABELS, leaveClothes } from '../js/covers.js';
+import { glassAt, isCut } from '../js/body.js';
+import { note, steady } from '../js/steady.js';
+
+const N = 256;
+const id = (name) => LABELS.indexOf(name);
+const CLOTHED = id('FEMALE_BREAST_COVERED');
+const BARE = id('FEMALE_BREAST_EXPOSED');
+const box = { x: 0.3, y: 0.3, w: 0.3, h: 0.2 };
+const at = (x, y) => Math.floor(y * N) * N + Math.floor(x * N);
+const within = (x, y, b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+
+/** Looks of a woman in the middle of the picture. `paint(i, x, y)` gives [colour, skin 0..15] or nothing for plain skin. */
+function looks(count, paint, detsOf = () => []) {
+  return Array.from({ length: count }, (_, i) => {
+    const px = new Uint8ClampedArray(N * N * 4);
+    const person = new Float32Array(N * N);
+    const skin = new Uint8Array(N * N);
+    for (let k = 0; k < N * N; k++) {
+      const x = (k % N) / N;
+      const y = Math.floor(k / N) / N;
+      const her = x > 0.2 && x < 0.8;
+      const [colour, bare] = (her && paint(i, x, y)) || (her ? [[200, 140, 115], 15] : [[60, 70, 120], 0]);
+      px.set([...colour, 255], k * 4);
+      person[k] = her ? 1 : 0;
+      skin[k] = bare << 4;
+    }
+    const seen = note(px, person, new Float32Array(N * N), skin, detsOf(i));
+    return { t: i / 15, w: 64, h: 64, p: new Uint8Array(64 * 64).fill(0xf0), him: null, cut: false, skin, seen };
+  });
+}
+
+test('a blink of "bare" among clear looks at a bikini does not count', () => {
+  const frames = Array.from({ length: 30 }, (_, i) => ({ t: i / 15, dets: [{ c: i === 15 ? BARE : CLOTHED, s: 0.75, ...box }] }));
+  assert.equal(leaveClothes(frames)[15].dets.length, 0);
+  assert.equal(leaveClothes(frames)[14].dets.length, 1);
+});
+
+test('a real flash of a fifth of a second still counts', () => {
+  const frames = Array.from({ length: 30 }, (_, i) => ({ t: i / 15, dets: [{ c: i >= 14 && i < 17 ? BARE : CLOTHED, s: 0.75, ...box }] }));
+  for (const i of [14, 15, 16]) assert.equal(leaveClothes(frames)[i].dets.length, 1);
+});
+
+test('clothes in another shot say nothing about this one', () => {
+  const frames = Array.from({ length: 30 }, (_, i) => ({ t: i / 15, dets: [{ c: i === 15 ? BARE : CLOTHED, s: 0.75, ...box }] }));
+  assert.equal(leaveClothes(frames, (t) => (t >= 1 && t < 1.05 ? 1 : 0))[15].dets.length, 1);
+});
+
+test('a print taken for skin in one look goes back to clothes, an arm in front does not', () => {
+  const dets = () => [{ c: CLOTHED, s: 0.8, ...box }];
+  const print = [[60, 120, 200], 1];
+  const wrong = looks(15, (i, x, y) => within(x, y, box) && (i === 7 ? [print[0], 14] : print), dets);
+  assert.ok(steady(wrong)[7].skin[at(0.45, 0.4)] >> 4 < 4);
+  const arm = looks(15, (i, x, y) => within(x, y, box) && (i === 7 ? null : print), dets);
+  assert.equal(steady(arm)[7].skin[at(0.45, 0.4)] >> 4, 15);
+});
+
+test('a bare chest is never put back to clothes', () => {
+  const bare = looks(15, () => null, (i) => [{ c: i % 3 ? BARE : CLOTHED, s: 0.6, ...box }]);
+  for (const b of steady(bare)) assert.equal(b.skin[at(0.45, 0.4)] >> 4, 15);
+});
+
+test('a leg that goes missing for two looks is put back', () => {
+  const leg = { x: 0.3, y: 0.6, w: 0.2, h: 0.3 };
+  const b = steady(looks(15, (i, x, y) => within(x, y, leg) && (i === 7 || i === 8) && [[190, 133, 109], 1]));
+  for (const i of [7, 8]) assert.ok(b[i].skin[at(0.4, 0.75)] >> 4 > 10);
+});
+
+test('skin in shade counts as skin, a garment of that colour all through does not', () => {
+  const shade = [[100, 64, 50], 3];
+  const some = steady(looks(20, (i, x, y) => y > 0.7 && i < 5 && shade));
+  assert.ok(some[2].skin[at(0.5, 0.85)] >> 4 > 10);
+  const always = steady(looks(20, (i, x, y) => y > 0.7 && shade));
+  assert.equal(always[2].skin[at(0.5, 0.85)] >> 4, 3);
+});
+
+test('a box that reaches past her is not filled as a square', () => {
+  const p = new Uint8Array(64 * 64);
+  for (let k = 0; k < p.length; k++) if (k % 64 >= 32) p[k] = 0xf0;
+  const body = { t: 0, w: 64, h: 64, p, him: null, skin: new Uint8Array(N * N) };
+  const must = (g, x, y) => g[((N - 1 - Math.floor(y * N)) * N + Math.floor(x * N)) * 4 + 1];
+  const half = glassAt([body], 0, { boxes: [{ x: 0.3, y: 0.3, w: 0.4, h: 0.4 }] });
+  assert.ok(must(half, 0.35, 0.5) < 60); // the room beside her
+  assert.equal(must(half, 0.6, 0.5), 255); // her
+  const nobody = glassAt([{ ...body, p: new Uint8Array(64 * 64) }], 0, { boxes: [{ x: 0.3, y: 0.3, w: 0.4, h: 0.4 }] });
+  assert.equal(must(nobody, 0.5, 0.5), 255); // not sure: covered
+  assert.ok(must(nobody, 0.31, 0.31) < 60); // but no corners
+});
+
+test('a fast arm is not a cut', () => {
+  const room = Float32Array.from({ length: 256 }, (_, i) => 40 + (i % 16) * 12);
+  const arm = room.map((v, i) => (i % 16 < 5 ? v + 75 : v));
+  const other = room.map((v, i) => 40 + (15 - (i % 16)) * 12);
+  assert.equal(isCut(room, arm), false);
+  assert.equal(isCut(room, other), true);
+});

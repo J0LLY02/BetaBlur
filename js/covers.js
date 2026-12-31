@@ -197,16 +197,44 @@ const DRESSED = [
   ['ANUS_EXPOSED', 'ANUS_COVERED'],
 ].map((pair) => pair.map(labelId));
 
+const AROUND = 1; // seconds either side to go by
 /**
- * For Glass, which hides all bare skin anyway: drops a weak "bare" where the
- * same spot is clearly the clothed one, so a bikini top is left alone. If it is
- * at all close, it stays and the whole part is hidden.
+ * For Glass, which hides all bare skin anyway: drops "bare" where she is really
+ * dressed, so a bikini top is left alone. Either the same picture says so more
+ * clearly, or nearly every picture around it does. A real flash, a fifth of a
+ * second or more, stays. If it is at all close, so does the rest. `shotOf`: which shot a time is in.
  */
-export function leaveClothes(dets) {
-  return dets.filter((d) => {
-    const clothed = DRESSED.find(([bare]) => bare === d.c)?.[1];
-    return clothed === undefined || d.s >= 0.4
-      || !dets.some((o) => o.c === clothed && o.s >= 0.4 && o.s >= d.s * 1.8 && iou(o, d) > 0.35);
+export function leaveClothes(frames, shotOf = () => 0) {
+  const shots = frames.map((f) => shotOf(f.t));
+  const verdicts = frames.map(({ dets }) => DRESSED.map(([bare, clothed]) => {
+    const best = (c) => Math.max(0, ...dets.filter((d) => d.c === c).map((d) => d.s));
+    const b = best(bare);
+    const c = best(clothed);
+    return c >= 0.4 && c >= b * 1.3 ? 'dressed' : b >= 0.4 && b > c ? 'bare' : '';
+  }));
+  const around = (i, which) => {
+    let n = 0;
+    let dressed = 0;
+    let bare = 0;
+    for (const step of [-1, 1]) {
+      for (let j = step < 0 ? i : i + 1; frames[j] && shots[j] === shots[i] && Math.abs(frames[j].t - frames[i].t) <= AROUND; j += step) {
+        n++;
+        if (verdicts[j][which] === 'dressed') dressed++;
+        if (verdicts[j][which] === 'bare') bare++;
+      }
+    }
+    return { n, dressed: dressed / n, bare: bare / n };
+  };
+  return frames.map((f, i) => {
+    const dets = f.dets.filter((d) => {
+      const which = DRESSED.findIndex(([bare]) => bare === d.c);
+      if (which < 0) return true;
+      const clothed = DRESSED[which][1];
+      if (d.s < 0.4 && f.dets.some((o) => o.c === clothed && o.s >= 0.4 && o.s >= d.s * 1.8 && iou(o, d) > 0.35)) return false;
+      const near = around(i, which);
+      return near.n < 8 || near.dressed < 0.55 || near.bare > (d.s < 0.6 ? 0.15 : 0.07);
+    });
+    return dets.length === f.dets.length ? f : { ...f, dets };
   });
 }
 const MEN_ONLY = ['malegenitals', 'malechest'];
@@ -389,7 +417,7 @@ export function makePlan(all, settings) {
   }
   const only = (test, list = frames) => list.map((f) => ({ ...f, dets: f.dets.filter(test) }));
   const seen = only((d) => !d.cage); // a chastity cage is never covered
-  const plan = { cuts, tracks: buildTracks(settings.style === 'glass' ? seen.map((f) => ({ ...f, dets: leaveClothes(f.dets) })) : seen, settings, false, cuts), men: [], hers: [] };
+  const plan = { cuts, tracks: buildTracks(settings.style === 'glass' ? leaveClothes(seen, (t) => shotAt(cuts, t)) : seen, settings, false, cuts), men: [], hers: [] };
   // Only where it is him, not her misread as him.
   const his = only((d) => d.cage || settings.men && d.male);
   if (his.some((f) => f.dets.length)) {
