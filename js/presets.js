@@ -27,11 +27,13 @@ export const CLIP_PRESETS = [
 
 /** `settings` with a preset put on. Glass picks its own parts, so a clip preset swaps it for Pixelate. */
 export function withPreset(settings, { set }) {
-  const next = { ...structuredClone(settings), ...structuredClone(set) };
-  if (set.parts && next.style === 'glass') next.style = 'pixelate';
-  if (next.style === 'glass' || next.style === 'solid') next.reverse = false;
+  const from = set.parts && settings.style === 'glass' ? withStyle(settings, 'pixelate') : settings;
+  const next = { ...structuredClone(from), ...structuredClone(set) };
+  if (next.style === 'solid') next.reverse = false; // Glass does without it too, but hands it back: see inUse
   return next;
 }
+/** `settings` with a style picked, at its best. What is covered, the words and the colour stay. */
+export const withStyle = (settings, style) => withPreset(settings, STYLE_PRESETS.find((p) => p.set.style === style));
 
 /** Whether a preset is what is set now. */
 export function presetOn(settings, { set }) {

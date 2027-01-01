@@ -1,6 +1,7 @@
 // What to cover and how. Kept in this browser.
 import { DEFAULTS, PARTS, inUse, isReverse, isWhole } from './covers.js';
 import { $, el, linkTo, onPage, say } from './pages.js';
+import { withStyle } from './presets.js';
 
 const KEY = 'clip-cover-settings';
 // Buttons, not sliders: a slider moves when a thumb brushes it while scrolling.
@@ -170,7 +171,7 @@ $('reverse').onchange = () => {
   s.reverse = $('reverse').checked;
   if (s.reverse && isWhole(s.style)) {
     say(`${STYLES[s.style].name} cannot do Reverse, so the style is Pixelate now.`);
-    s.style = 'pixelate';
+    Object.assign(s, withStyle(s, 'pixelate'));
   }
   save();
 };
@@ -181,14 +182,12 @@ for (const [value, { name, does }] of Object.entries(STYLES)) {
     el('span', {}, el('strong', { textContent: name }), el('small', { textContent: does }))));
 }
 $('style').onchange = (e) => {
-  const s = mine();
-  s.style = e.target.value;
-  if (s.style === 'glass') say('Glass uses its own best settings. Yours come back if you pick another style.');
-  else if (s.reverse && isWhole(s.style)) {
-    s.reverse = false;
-    say(`${STYLES[s.style].name} cannot do Reverse, so Reverse is off now.`);
-  }
-  save();
+  const style = e.target.value;
+  const { name } = STYLES[style];
+  const noReverse = now().reverse && style === 'solid';
+  const undo = useSettings(withStyle(now(), style));
+  say(style === 'glass' ? 'Glass is on, with its best settings. They stay locked.'
+    : `${name} is on, with its best settings. ${noReverse ? 'It cannot do Reverse, so that is off now.' : 'Change them if you like.'}`, undo);
 };
 for (const a of document.querySelectorAll('[data-lock]')) {
   a.addEventListener('click', (e) => {

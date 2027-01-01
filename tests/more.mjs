@@ -32,6 +32,7 @@ export default async ({ page, outDir }) => {
   await shot('settings');
   await page.click('#main-rows a[data-same=style]');
   await page.click('#style label:has-text("Solid")');
+  ok('the colour picker has no switch knob of its own', await page.evaluate(() => document.elementFromPoint(12, 12)?.id !== 'colour'));
   await page.goBack();
   await page.click('#main-rows a[data-same=reverse]');
   await page.click('label:has(#reverse)');
