@@ -9,6 +9,7 @@ import { createCrew, crewSize, shareLooks } from './crew.js';
 import { createDetector } from './detector.js';
 import { device } from './device.js';
 import { findDoubts } from './doubts.js';
+import { drawBadge, loadBadge } from './badge.js';
 import { createPool, ghostLooks } from './ghostlooks.js';
 import { begun, clearOldParts, forgetParts, makeLong } from './long.js';
 import { makePmv } from './join.js';
@@ -503,6 +504,7 @@ async function exportClip(id, file, data, settings, manual, report, careful, sta
     }
     const canvas = new OffscreenCanvas(W, H);
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently });
+    const badge = settings.logo ? await loadBadge() : null;
     brushes = makeBrushes({ willReadFrequently });
     let count = 0;
     let covered = 0;
@@ -543,6 +545,7 @@ async function exportClip(id, file, data, settings, manual, report, careful, sta
             if (e.noGlass && !hidden) throw new UserError(`This ${device} cannot make the Glass style. Pick another cover style in Settings.`);
             throw e;
           }
+          drawBadge(ctx, W, H, settings, badge);
           // Never let through a frame whose covers may not have been painted.
           if ([ctx, ...Object.values(brushes)].some((c) => c?.isContextLost?.())) {
             throw new GraphicsLost('The graphics chip was taken away while painting');

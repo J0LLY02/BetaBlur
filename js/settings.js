@@ -1,5 +1,6 @@
 // What to cover and how. Kept in this browser.
 import { DEFAULTS, PARTS, hasBar, inUse, isReverse, isWhole } from './covers.js';
+import { badgeBox, drawBadge, loadBadge } from './badge.js';
 import { $, el, linkTo, onPage, say } from './pages.js';
 import { withStyle } from './presets.js';
 
@@ -23,6 +24,7 @@ export function tidy(old) {
   if (!STYLES[s.style]) s.style = DEFAULTS.style;
   if (!/^#[\da-f]{6}$/i.test(s.colour)) s.colour = DEFAULTS.colour;
   for (const [k, { min, max }] of Object.entries(DIALS)) s[k] = Math.max(min, Math.min(max, s[k]));
+  for (const k of ['logoX', 'logoY']) s[k] = Math.max(0, Math.min(1, s[k]));
   for (const k of LISTS) for (const id of Object.keys(DEFAULTS[k])) s[k][id] = !!(old?.[k]?.[id] ?? DEFAULTS[k][id]);
   return s;
 }
@@ -44,6 +46,8 @@ const now = () => (clip ? pickedFor(clip) : settings);
 const mine = () => (clip ? clip.own ??= structuredClone(settings) : settings);
 /** The settings now, for the clip these pages are about if there is one. */
 export const settingsNow = now;
+/** `next`, but with the logo as it is in `from`: saved looks say how covers look, not where the logo goes. */
+export const keepLogo = (next, { logo, logoX, logoY }) => ({ ...next, logo, logoX, logoY });
 /** Takes on a whole set of settings at once. Gives a way to undo it. */
 export function useSettings(next) {
   const about = clip;
@@ -81,10 +85,11 @@ function paint() {
   if (due) return;
   due = true;
   requestAnimationFrame(async () => {
-    const { paintPreview, paintThumb } = await import('./preview.js');
     due = false;
+    if (![picture, ...document.querySelectorAll('#style canvas'), $('style-swatch'), $('bar-swatch')].some((c) => c.checkVisibility())) return;
+    const { paintPreview, paintThumb } = await import('./preview.js');
     const s = settingsNow();
-    if (picture.isConnected) paintPreview(picture, inUse(s));
+    if (picture.checkVisibility()) paintPreview(picture, inUse(s));
     const thumb = (canvas, look) => {
       const key = [look.style, look.colour, look.head, look.pixel].join();
       if (!canvas.checkVisibility() || painted.get(canvas) === key) return;
@@ -104,7 +109,9 @@ export function onClipSettings(find) {
   const open = (title, page) => (id) => {
     clip = id ? clipCalled(id) : null;
     if (id && !clip) return false;
-    if (page) document.querySelector(`[data-page=${page}] .stage`).append(picture);
+    // The first page and the style page are the same things in two places.
+    if (page === 'style' || page === 'cover') document.querySelector(page === 'style' ? 'section[data-page=style]' : 'main').insertBefore($('look'), page === 'style' ? null : $('other'));
+    if (page) document.querySelector(page === 'style' || page === 'cover' ? '#look .stage' : `section[data-page=${page}] .stage`).append(picture);
     for (const a of document.querySelectorAll('[data-same]')) a.href = linkTo(a.dataset.same, id);
     showSettings();
     return clip && title ? title : undefined;
@@ -115,19 +122,25 @@ export function onClipSettings(find) {
     for (const a of document.querySelectorAll('[data-same]')) a.href = linkTo(a.dataset.same);
     showSettings();
   };
+  onPage('cover', () => open('', 'cover')(''), leave);
   onPage('style', open('Style for this clip', 'style'), leave);
   onPage('parts', open('Cover in this clip', 'parts'), leave);
   onPage('bars', open('Bar, this clip', 'bars'), leave);
   onPage('clothed', open('Clothed, this clip', 'clothed'), leave);
   onPage('tuning', open('Size, this clip', 'tuning'), leave);
   onPage('reverse', open('Reverse, this clip', 'reverse'), leave);
+  const back = () => { document.querySelector('section[data-page=settings]').prepend($('main-rows')); leave(); };
+  const rest = open();
+  onPage('rest', () => { $('rest-rows').append($('main-rows')); return rest(''); }, back);
+  const logo = open('Logo, this clip');
+  onPage('logo', (id) => { const title = logo(id); if (title !== false) showLogo(); return title; }, leave);
   const own = open('Settings for this clip');
   onPage('own', (id) => {
     const title = own(id);
     if (!clip) return false;
     $('own-rows').prepend($('main-rows'));
     return title;
-  }, () => { document.querySelector('section[data-page=settings]').prepend($('main-rows')); leave(); });
+  }, back);
   return { open: open(), leave };
 }
 
@@ -189,6 +202,10 @@ export function showSettings() {
   const count = (clothed) => PARTS.filter((p) => !!p.clothed === clothed && s.parts[p.id] && !(s.men && MEN.includes(p.id))).length;
   const parts = (n) => (n ? `${n} ${n === 1 ? 'part' : 'parts'}` : 'Off');
   $('style-now').textContent = STYLES[style].name;
+  $('logo').checked = s.logo;
+  $('logo-now').textContent = s.logo ? 'On' : 'Off';
+  $('logo-drag').hidden = !s.logo;
+  $('logo-says').hidden = !s.logo;
   $('clothed-now').textContent = parts(count(true));
   $('parts-now').textContent = locked ? BY_GLASS : parts(count(false) + count(true));
   $('style-does').textContent = STYLES[style].does;
@@ -268,6 +285,67 @@ for (const b of document.querySelectorAll('[data-dial]')) {
     save();
   };
 }
+// ---------- where the logo goes ----------
+/** Shows a clip with the logo on it: the one these pages are about, or the newest. */
+async function showLogo() {
+  const view = $('logo-view');
+  const pic = (clip?.li || document.querySelector('#clips > li'))?.querySelector('.pic img');
+  await pic?.decode?.().catch(() => {});
+  const [w, h] = pic?.naturalWidth ? [pic.naturalWidth, pic.naturalHeight] : [9, 16];
+  view.width = 900 * Math.min(1, w / h);
+  view.height = 900 * Math.min(1, h / w);
+  const ctx = view.getContext('2d');
+  ctx.fillStyle = '#f4bccb';
+  ctx.fillRect(0, 0, view.width, view.height);
+  if (pic?.naturalWidth) ctx.drawImage(pic, 0, 0, view.width, view.height);
+  const box = badgeBox(view.width, view.height, { logoX: 0, logoY: 0 });
+  const drag = $('logo-drag');
+  drag.replaceChildren(el('canvas', { width: box.w * 2, height: box.h * 2 }));
+  const badge = await loadBadge();
+  const mark = drag.firstChild.getContext('2d');
+  // On its own, without the gap it keeps from the sides.
+  if (badge) mark.drawImage(badge, 0, 0, box.w * 2, box.h * 2);
+  else { mark.scale(2, 2); mark.translate(-box.x, -box.y); drawBadge(mark, view.width, view.height, { logo: true, logoX: 0, logoY: 0 }, null); }
+  placeLogo();
+}
+function placeLogo() {
+  const view = $('logo-view');
+  const { x, y, w, h } = badgeBox(view.width, view.height, now());
+  const k = view.clientWidth / view.width;
+  const drag = $('logo-drag');
+  drag.firstChild.style.width = `${w * k}px`;
+  drag.style.transform = `translate(${(x + w / 2) * k}px, ${(y + h / 2) * k}px) translate(-50%, -50%)`;
+}
+/** Moves it, and sticks to the sides and the middle when close. */
+function moveLogo(x, y, stick = 0.06) {
+  const near = (v) => { const c = Math.max(0, Math.min(1, v)); return [0, 0.5, 1].find((p) => Math.abs(p - c) < stick) ?? c; };
+  const s = mine();
+  s.logoX = near(x);
+  s.logoY = near(y);
+  placeLogo();
+}
+$('logo-drag').onpointerdown = (e) => {
+  const drag = $('logo-drag');
+  const view = $('logo-view');
+  drag.setPointerCapture(e.pointerId);
+  const from = { x: e.clientX, y: e.clientY, at: { ...now() } };
+  const size = badgeBox(view.width, view.height, { logoX: 0, logoY: 0 });
+  const k = view.clientWidth / view.width;
+  drag.onpointermove = (m) => moveLogo(
+    from.at.logoX + (m.clientX - from.x) / ((view.width - size.w - 2 * size.x) * k),
+    from.at.logoY + (m.clientY - from.y) / ((view.height - size.h - 2 * size.y) * k),
+  );
+  drag.onpointerup = drag.onpointercancel = () => { drag.onpointermove = drag.onpointerup = drag.onpointercancel = null; save(); };
+};
+$('logo-drag').onkeydown = (e) => {
+  const [x, y] = { ArrowLeft: [-0.1, 0], ArrowRight: [0.1, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key] || [];
+  if (x === undefined) return;
+  e.preventDefault();
+  moveLogo(now().logoX + x, now().logoY + y, 0.04);
+  save();
+};
+addEventListener('resize', () => { if ($('logo-drag').checkVisibility()) placeLogo(); });
+
 /** Puts the groups of lines in another order, with a different one on top than last time. */
 function mixLines() {
   const list = $('message');
@@ -292,7 +370,7 @@ $('message').onchange = () => {
 };
 $('own').oninput = () => { mine().message = $('own').value; save(); };
 $('colour').oninput = () => { mine().colour = $('colour').value; save(); };
-for (const id of ['head', 'men']) $(id).onchange = () => { mine()[id] = $(id).checked; save(); };
+for (const id of ['head', 'men', 'logo']) $(id).onchange = () => { mine()[id] = $(id).checked; save(); };
 $('background').onchange = () => { settings.background = $('background').checked; save(); };
 $('own-usual').onclick = () => {
   const about = clip;

@@ -53,6 +53,9 @@ export const DEFAULTS = {
   cover: 130, // cover size, % of the detected area. Under 100 the edges of a part can show: only ever the owner's choice
   sensitivity: 50, // 0..100
   men: true, // never cover men
+  logo: true, // put the BetaBlur logo on finished clips, at logoX and logoY: see badge.js
+  logoX: 1,
+  logoY: 0,
   background: true, // keep working when the page is not on screen
   reverse: false, // cover the whole picture except the parts in `show`
   show: Object.fromEntries(PARTS.filter((p) => !p.clothed).map((p) => [p.id, p.id === 'face'])),

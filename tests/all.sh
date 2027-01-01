@@ -10,6 +10,7 @@ t_unit() { node --test tests/*.test.mjs; }
 t_hides() { node tests/hides.mjs "$C"; }
 t_lines() { node tests/lines.mjs "$C"; }
 t_ui() { B ui '{}' "$CLIP"; }
+t_home() { B home '{"style":"black","message":"","parts":{"face":true}}' "$CLIP"; }
 t_own() { B own '{}' "$CLIP"; }
 t_editor() { B editor '{}' "$CLIP"; }
 t_recover() { B recover '{}' "$CLIP"; }
@@ -34,7 +35,7 @@ one() {
   echo "$1: exit $code, $(grep -cE '^(PASS|ok)' "$O/$1.log") passed, $(grep -cE '^(FAIL|not ok)' "$O/$1.log") failed"
 }
 # Layout goes last, by itself: it needs the machine to be quiet.
-for n in "${@:-unit hides lines ui own editor recover favourites posting batch roam scene more glass picking sturdy share button trim long}"; do for t in $n; do
+for n in "${@:-unit hides lines ui home own editor recover favourites posting batch roam scene more glass picking sturdy share button trim long}"; do for t in $n; do
   while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done
   one "$t" &
 done; done

@@ -154,6 +154,31 @@ footer { position: fixed; inset: auto 0 0; z-index: 4; background: var(--bg); pa
 #tabs a[href="#settings"]::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'%3E%3Cpath d='M2 1h4v1h-4zM0 2h12v1h-12zM2 3h4v1h-4zM6 5h4v1h-4zM0 6h12v1h-12zM6 7h4v1h-4zM1 9h4v1h-4zM0 10h12v1h-12zM1 11h4v1h-4z'/%3E%3C/svg%3E"); }
 #tabs a[aria-current] { color: var(--pink); font-weight: 700; }
 #bar { display: none; gap: 14px; max-width: 560px; margin: auto; padding: 12px 20px 6px; }
+/* Right under the clips: how covers look, small enough to fit with one clip on a phone. */
+body:not(.has-clips) main > :is(#look, #other), .busy main > :is(#look, #other) { display: none; }
+#look { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.has-clips main { gap: 14px; }
+main #look { gap: 10px; --rest: 632px; } /* what everything but the picture needs, so that it all fits above the big button */
+main #look:has([value=glass]:checked) { --rest: 578px; }
+main #look:has([value=solid]:checked) { --rest: 668px; }
+main #look:has([value=black]:checked) { --rest: 672px; }
+main #look:has([value=black]:checked):has(#pixel-row:not([hidden])) { --rest: 734px; }
+main #look .stage { position: static; }
+main #look #picture { width: auto; max-width: 100%; height: clamp(120px, 100dvh - var(--rest), 300px); }
+main #look #style-does { display: none; }
+main #look .row { min-height: 52px; padding-block: 2px; }
+main #look #words { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+main #look #words label { flex: none; }
+main #look #words select { flex: 1 1 11rem; width: auto; min-width: 0; text-overflow: ellipsis; }
+#other { justify-self: center; display: grid; place-items: center; min-height: 44px; padding: 0 18px; color: var(--blue); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.look-seen #bar-style { display: none; }
+body[data-page=rest] #main-rows [data-same=style] { display: none; }
+
+#logo-box { position: relative; justify-self: center; line-height: 0; }
+#logo-view { display: block; max-width: 100%; max-height: 56dvh; }
+#logo-drag { position: absolute; left: 0; top: 0; display: grid; place-items: center; padding: 12px; min-height: 48px; line-height: 0; cursor: grab; touch-action: none; }
+#logo-drag:active { cursor: grabbing; }
+#logo-drag canvas { display: block; }
 #bar-style { flex: none; min-width: 60px; display: grid; justify-items: center; color: var(--blue); font-size: .8rem; font-weight: 700; line-height: 1.1; gap: 3px; text-decoration: none; }
 #bar-swatch { width: 44px; height: 44px; }
 #go { flex: 1; }
@@ -245,6 +270,8 @@ body.pc .on-phone, body:not(.pc) .on-pc { display: none; }
   .pc #picks { grid-template-columns: 1fr 1fr; }
   .pc #pick { aspect-ratio: 16 / 9; --s: 12px; background-size: cover; background-position: 50% 42%; }
   .pc :is(#save-all, #to-pmv) { justify-self: start; min-width: 200px; }
+  .pc main #look { width: 100%; max-width: 560px; }
+  .pc main #other { justify-self: start; }
   .pc footer, body.pc:not([data-page=cover], [data-page=find], [data-page=favourites], [data-page=settings]) footer { display: block; left: var(--side); padding-bottom: 0; }
   .pc #tabs { position: fixed; inset: 0 auto 0 0; width: var(--side); height: auto; margin: 0; padding: 92px 14px 14px; flex-direction: column; gap: 6px; background: #110d17; }
   .pc #tabs a { flex: none; height: 52px; padding-left: 14px; grid-auto-flow: column; justify-content: start; align-items: center; gap: 14px; font-size: 1.05rem; }

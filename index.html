@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="js/app.js">
 <link rel="modulepreload" href="js/background.js">
+<link rel="modulepreload" href="js/badge.js">
 <link rel="modulepreload" href="js/body.js">
 <link rel="modulepreload" href="js/button.js">
 <link rel="modulepreload" href="js/check.js">
@@ -70,7 +71,168 @@
   <ul id="clips"></ul>
   <button id="save-all" class="quiet" hidden>Save all</button>
   <a id="to-pmv" class="quiet" role="button" href="#pmv" hidden>Make a PMV</a>
+  <div id="look">
+    <div class="stage"></div>
+    <div id="style"></div>
+    <p id="style-does" class="hint"></p>
+    <div class="rows">
+      <div class="row dial" id="pixel-row" role="group" aria-label="Pixel size"><span id="pixel-name">Pixel size</span>
+        <button data-dial="pixel" data-by="-1" aria-label="Less">−</button><output id="pixel-out"></output><button data-dial="pixel" data-by="1" aria-label="More">+</button></div>
+      <label class="row" id="head-row"><span>Keep head</span><input id="head" type="checkbox"></label>
+      <label class="row" id="colour-row"><span>Colour</span><input id="colour" type="color"></label>
+    </div>
+    <div class="rows" id="bars-row" hidden><a class="row" data-same="bars" href="#bars">Where the bar goes<span class="now" id="bars-now"></span></a></div>
+    <div id="words" class="field" hidden>
+      <label for="message">Words on the bar</label>
+      <select id="message">
+        <option value="own">Write my own</option>
+        <option value="">No words</option>
+        <optgroup label="BNWO">
+          <option>BNWO APPROVED</option>
+          <option>BBC ONLY</option>
+          <option>QUEEN OF SPADES</option>
+          <option>NO WHITE CLITS</option>
+          <option>ONLY BLACK DICKS</option>
+          <option>SHE'S BLACK ONLY ♠️</option>
+          <option>SHE'S NEVER GOING BACK</option>
+          <option>SNOWBUNNY ❄️</option>
+          <option>WORSHIP BBC</option>
+          <option>BBC WHORE</option>
+          <option>SHE ONLY WANTS BBC</option>
+        </optgroup>
+        <optgroup label="Beta">
+          <option>NOT FOR BETAS</option>
+          <option>BETA SAFE</option>
+          <option>ALPHAS ONLY</option>
+          <option>STARE AT HIS COCK, BETA</option>
+          <option>NICE TRY, BETA</option>
+          <option>STOP SQUINTING, BETA</option>
+          <option>GOOD BETAS DON'T PEEK</option>
+          <option>TILT YOUR PHONE. STILL NO.</option>
+          <option>YOU'RE NOT ON THE LIST</option>
+          <option>THIS BIT IS FOR MEN</option>
+          <option>BETAS GET THE BORING BITS</option>
+          <option>YOU GET THE BAR, HE GETS HER</option>
+          <option>BEST VIEW YOU'LL EVER GET</option>
+          <option>SHE'D WALK RIGHT PAST YOU</option>
+          <option>YOU'D ONLY SAY SORRY</option>
+          <option>PIXELS ARE YOUR TYPE</option>
+          <option>SHE PICKED SOMEONE ELSE</option>
+          <option>BORN TO BE BETA</option>
+          <option>YOUR HAND IS ALL YOU GET</option>
+          <option>PUMP4PIXELS, BETA</option>
+          <option>BETAS WATCH, ALPHAS FUCK</option>
+        </optgroup>
+        <optgroup label="Cuck">
+          <option>HE GETS THIS, YOU DON'T</option>
+          <option>HE'S SEEN THIS. YOU WON'T.</option>
+          <option>HE KNOWS WHAT'S UNDER HERE</option>
+          <option>ASK HIM WHAT IT'S LIKE</option>
+          <option>RESERVED FOR HER BULL</option>
+          <option>SHE'S HIS TONIGHT</option>
+          <option>WATCH YOUR WIFE GET FUCKED</option>
+          <option>PATHETIC CUCK</option>
+          <option>SHE'S CREAMING ON A REAL MAN</option>
+          <option>SHE GOT READY FOR HIM</option>
+          <option>SHE TOOK HER RING OFF</option>
+          <option>SHE FORGOT YOU'RE HERE</option>
+          <option>SHE NEVER MOANS YOUR NAME</option>
+          <option>HE DIDN'T EVEN ASK YOU</option>
+          <option>YOU MADE THE BED FOR THEM</option>
+          <option>YOU PAID FOR THE HOTEL</option>
+          <option>HE'S STAYING FOR BREAKFAST</option>
+          <option>YOU'RE SLEEPING DOWNSTAIRS</option>
+          <option>SHUT THE DOOR ON YOUR WAY OUT</option>
+          <option>DON'T WAIT UP, CUCK</option>
+          <option>THANK HIM, CUCK</option>
+          <option>HOLD HER HAND, CUCK</option>
+          <option>SIT IN THE CORNER, CUCK</option>
+        </optgroup>
+        <optgroup label="Chastity">
+          <option>SHE HOLDS THE KEY</option>
+          <option>THE KEY'S NOT UNDER HERE</option>
+          <option>SHE LOST THE KEY. OOPS.</option>
+          <option>SHE WEARS THE KEY TO DATES</option>
+          <option>THIS IS WHY YOU'RE LOCKED</option>
+          <option>CHECK THE LOCK, THEN LOOK</option>
+          <option>UNLOCKED? GO AND FIX THAT</option>
+          <option>LOOKING MAKES IT WORSE</option>
+          <option>DID YOUR CAGE JUST CREAK?</option>
+          <option>NOWHERE TO GROW, IS THERE?</option>
+          <option>FEELING A BIT CRAMPED?</option>
+          <option>IT'S MEANT TO PINCH</option>
+          <option>STRAIN FOR ME</option>
+          <option>BEGGING ADDS A DAY</option>
+          <option>THAT'S ANOTHER WEEK</option>
+          <option>COCK CLOSED UNTIL SPRING</option>
+          <option>LEAK ALL YOU LIKE</option>
+          <option>LOCKED AND LEAKING</option>
+          <option>DRIP, DON'T CUM</option>
+          <option>LOCKED COCKS DON'T CUM</option>
+        </optgroup>
+        <optgroup label="SPH">
+          <option>TOO SMALL FOR THIS</option>
+          <option>IS IT IN YET?</option>
+          <option>SHE WOULDN'T FEEL YOU</option>
+          <option>LOCK YOUR PATHETIC CLIT AWAY</option>
+          <option>THIS BAR IS BIGGER THAN YOU</option>
+          <option>EVEN THIS BAR IS THICKER</option>
+          <option>ZOOM IN ON YOURS INSTEAD</option>
+          <option>NOT WITH THAT, YOU'RE NOT</option>
+          <option>YOU'D FALL OUT</option>
+          <option>SHE'D ASK IF YOU'D STARTED</option>
+          <option>SHE'D NEED A MAGNIFYING GLASS</option>
+          <option>SHE ASKED WHERE THE REST IS</option>
+          <option>SHE THOUGHT IT WAS A JOKE</option>
+          <option>SHE'D KEEP SCROLLING</option>
+          <option>HER LIPSTICK IS BIGGER</option>
+          <option>IT'S NOT THE COLD, IS IT?</option>
+          <option>IT'S NOT THE ANGLE, IT'S YOU</option>
+          <option>YOU ONLY NEED TWO FINGERS</option>
+          <option>BLESS. PUT IT AWAY.</option>
+          <option>SHE'D CALL IT CUTE</option>
+          <option>SIZE MATTERS. SORRY.</option>
+          <option>SMALL DICKS GET BARS</option>
+        </optgroup>
+        <optgroup label="Denied">
+          <option>BLOCKED</option>
+          <option>DENIED</option>
+          <option>NOT FOR YOU</option>
+          <option>PUSSY FREE</option>
+          <option>YOU'LL NEVER TOUCH THIS</option>
+          <option>ALL YOU'LL EVER GET</option>
+          <option>TOO GOOD FOR YOU</option>
+          <option>BEG FOR IT</option>
+          <option>GOON TO YOUR DEFEAT</option>
+          <option>GOON TO YOUR OWN DENIAL</option>
+          <option>SHE'S LAUGHING AT YOU</option>
+        </optgroup>
+        <optgroup label="Plapping">
+          <option>PLAP PLAP PLAP</option>
+          <option>DON'T STROKE. PLAP.</option>
+          <option>SISSIES PLAP, MEN FUCK</option>
+          <option>PLAP HARDER</option>
+          <option>RUINED PLAPGASMS ONLY</option>
+          <option>HANDS OFF. LOCK YOUR CLIT.</option>
+          <option>CAGED? PLAP ANYWAY</option>
+          <option>PLAP TO THE BEAT</option>
+          <option>YOUR BALLS ARE FOR PLAPPING</option>
+          <option>GOOD SISSIES PLAP</option>
+        </optgroup>
+      </select>
+      <input id="own" type="text" maxlength="30" placeholder="Your words" aria-label="Your own words" hidden>
+    </div>
+  </div>
+  <a id="other" href="#rest">Other settings</a>
 </main>
+
+<section data-page="rest" data-title="Other settings" data-up="cover" hidden><div id="rest-rows"></div></section>
+
+<section data-page="logo" data-clip data-title="Logo" data-up="settings" hidden>
+  <div class="rows"><label class="row"><span>Put the BetaBlur logo on my clips</span><input id="logo" type="checkbox"></label></div>
+  <div id="logo-box"><canvas id="logo-view"></canvas><button id="logo-drag" aria-label="The logo. Drag it, or use the arrow keys"></button></div>
+  <p id="logo-says" class="hint">Drag it where you want it. It becomes part of the video, so it stays if somebody copies your clip.</p>
+</section>
 
 <section data-page="add" data-title="Add clips" data-up="cover" hidden></section>
 
@@ -123,156 +285,6 @@
 <section data-page="trim" data-title="Trim" data-up="cover" hidden><div id="trim"></div></section>
 
 <section data-page="style" data-clip data-title="Cover style" data-up="settings" hidden>
-  <div class="stage"></div>
-  <div id="style"></div>
-  <p id="style-does" class="hint"></p>
-  <div class="rows">
-    <div class="row dial" id="pixel-row" role="group" aria-label="Pixel size"><span id="pixel-name">Pixel size</span>
-      <button data-dial="pixel" data-by="-1" aria-label="Less">−</button><output id="pixel-out"></output><button data-dial="pixel" data-by="1" aria-label="More">+</button></div>
-    <label class="row" id="head-row"><span>Keep head</span><input id="head" type="checkbox"></label>
-    <label class="row" id="colour-row"><span>Colour</span><input id="colour" type="color"></label>
-  </div>
-  <div class="rows" id="bars-row" hidden><a class="row" data-same="bars" href="#bars">Where the bar goes<span class="now" id="bars-now"></span></a></div>
-  <div id="words" class="field" hidden>
-    <label for="message">Words on the bar</label>
-    <select id="message">
-      <option value="own">Write my own</option>
-      <option value="">No words</option>
-      <optgroup label="BNWO">
-        <option>BNWO APPROVED</option>
-        <option>BBC ONLY</option>
-        <option>QUEEN OF SPADES</option>
-        <option>NO WHITE CLITS</option>
-        <option>ONLY BLACK DICKS</option>
-        <option>SHE'S BLACK ONLY ♠️</option>
-        <option>SHE'S NEVER GOING BACK</option>
-        <option>SNOWBUNNY ❄️</option>
-        <option>WORSHIP BBC</option>
-        <option>BBC WHORE</option>
-        <option>SHE ONLY WANTS BBC</option>
-      </optgroup>
-      <optgroup label="Beta">
-        <option>NOT FOR BETAS</option>
-        <option>BETA SAFE</option>
-        <option>ALPHAS ONLY</option>
-        <option>STARE AT HIS COCK, BETA</option>
-        <option>NICE TRY, BETA</option>
-        <option>STOP SQUINTING, BETA</option>
-        <option>GOOD BETAS DON'T PEEK</option>
-        <option>TILT YOUR PHONE. STILL NO.</option>
-        <option>YOU'RE NOT ON THE LIST</option>
-        <option>THIS BIT IS FOR MEN</option>
-        <option>BETAS GET THE BORING BITS</option>
-        <option>YOU GET THE BAR, HE GETS HER</option>
-        <option>BEST VIEW YOU'LL EVER GET</option>
-        <option>SHE'D WALK RIGHT PAST YOU</option>
-        <option>YOU'D ONLY SAY SORRY</option>
-        <option>PIXELS ARE YOUR TYPE</option>
-        <option>SHE PICKED SOMEONE ELSE</option>
-        <option>BORN TO BE BETA</option>
-        <option>YOUR HAND IS ALL YOU GET</option>
-        <option>PUMP4PIXELS, BETA</option>
-        <option>BETAS WATCH, ALPHAS FUCK</option>
-      </optgroup>
-      <optgroup label="Cuck">
-        <option>HE GETS THIS, YOU DON'T</option>
-        <option>HE'S SEEN THIS. YOU WON'T.</option>
-        <option>HE KNOWS WHAT'S UNDER HERE</option>
-        <option>ASK HIM WHAT IT'S LIKE</option>
-        <option>RESERVED FOR HER BULL</option>
-        <option>SHE'S HIS TONIGHT</option>
-        <option>WATCH YOUR WIFE GET FUCKED</option>
-        <option>PATHETIC CUCK</option>
-        <option>SHE'S CREAMING ON A REAL MAN</option>
-        <option>SHE GOT READY FOR HIM</option>
-        <option>SHE TOOK HER RING OFF</option>
-        <option>SHE FORGOT YOU'RE HERE</option>
-        <option>SHE NEVER MOANS YOUR NAME</option>
-        <option>HE DIDN'T EVEN ASK YOU</option>
-        <option>YOU MADE THE BED FOR THEM</option>
-        <option>YOU PAID FOR THE HOTEL</option>
-        <option>HE'S STAYING FOR BREAKFAST</option>
-        <option>YOU'RE SLEEPING DOWNSTAIRS</option>
-        <option>SHUT THE DOOR ON YOUR WAY OUT</option>
-        <option>DON'T WAIT UP, CUCK</option>
-        <option>THANK HIM, CUCK</option>
-        <option>HOLD HER HAND, CUCK</option>
-        <option>SIT IN THE CORNER, CUCK</option>
-      </optgroup>
-      <optgroup label="Chastity">
-        <option>SHE HOLDS THE KEY</option>
-        <option>THE KEY'S NOT UNDER HERE</option>
-        <option>SHE LOST THE KEY. OOPS.</option>
-        <option>SHE WEARS THE KEY TO DATES</option>
-        <option>THIS IS WHY YOU'RE LOCKED</option>
-        <option>CHECK THE LOCK, THEN LOOK</option>
-        <option>UNLOCKED? GO AND FIX THAT</option>
-        <option>LOOKING MAKES IT WORSE</option>
-        <option>DID YOUR CAGE JUST CREAK?</option>
-        <option>NOWHERE TO GROW, IS THERE?</option>
-        <option>FEELING A BIT CRAMPED?</option>
-        <option>IT'S MEANT TO PINCH</option>
-        <option>STRAIN FOR ME</option>
-        <option>BEGGING ADDS A DAY</option>
-        <option>THAT'S ANOTHER WEEK</option>
-        <option>COCK CLOSED UNTIL SPRING</option>
-        <option>LEAK ALL YOU LIKE</option>
-        <option>LOCKED AND LEAKING</option>
-        <option>DRIP, DON'T CUM</option>
-        <option>LOCKED COCKS DON'T CUM</option>
-      </optgroup>
-      <optgroup label="SPH">
-        <option>TOO SMALL FOR THIS</option>
-        <option>IS IT IN YET?</option>
-        <option>SHE WOULDN'T FEEL YOU</option>
-        <option>LOCK YOUR PATHETIC CLIT AWAY</option>
-        <option>THIS BAR IS BIGGER THAN YOU</option>
-        <option>EVEN THIS BAR IS THICKER</option>
-        <option>ZOOM IN ON YOURS INSTEAD</option>
-        <option>NOT WITH THAT, YOU'RE NOT</option>
-        <option>YOU'D FALL OUT</option>
-        <option>SHE'D ASK IF YOU'D STARTED</option>
-        <option>SHE'D NEED A MAGNIFYING GLASS</option>
-        <option>SHE ASKED WHERE THE REST IS</option>
-        <option>SHE THOUGHT IT WAS A JOKE</option>
-        <option>SHE'D KEEP SCROLLING</option>
-        <option>HER LIPSTICK IS BIGGER</option>
-        <option>IT'S NOT THE COLD, IS IT?</option>
-        <option>IT'S NOT THE ANGLE, IT'S YOU</option>
-        <option>YOU ONLY NEED TWO FINGERS</option>
-        <option>BLESS. PUT IT AWAY.</option>
-        <option>SHE'D CALL IT CUTE</option>
-        <option>SIZE MATTERS. SORRY.</option>
-        <option>SMALL DICKS GET BARS</option>
-      </optgroup>
-      <optgroup label="Denied">
-        <option>BLOCKED</option>
-        <option>DENIED</option>
-        <option>NOT FOR YOU</option>
-        <option>PUSSY FREE</option>
-        <option>YOU'LL NEVER TOUCH THIS</option>
-        <option>ALL YOU'LL EVER GET</option>
-        <option>TOO GOOD FOR YOU</option>
-        <option>BEG FOR IT</option>
-        <option>GOON TO YOUR DEFEAT</option>
-        <option>GOON TO YOUR OWN DENIAL</option>
-        <option>SHE'S LAUGHING AT YOU</option>
-      </optgroup>
-      <optgroup label="Plapping">
-        <option>PLAP PLAP PLAP</option>
-        <option>DON'T STROKE. PLAP.</option>
-        <option>SISSIES PLAP, MEN FUCK</option>
-        <option>PLAP HARDER</option>
-        <option>RUINED PLAPGASMS ONLY</option>
-        <option>HANDS OFF. LOCK YOUR CLIT.</option>
-        <option>CAGED? PLAP ANYWAY</option>
-        <option>PLAP TO THE BEAT</option>
-        <option>YOUR BALLS ARE FOR PLAPPING</option>
-        <option>GOOD SISSIES PLAP</option>
-      </optgroup>
-    </select>
-    <input id="own" type="text" maxlength="30" placeholder="Your words" aria-label="Your own words" hidden>
-  </div>
 </section>
 
 <section data-page="bars" data-clip data-title="Where the bar goes" data-up="style" hidden>
@@ -442,6 +454,7 @@
     <div class="rows">
       <a class="row" data-same="looks" href="#looks">Presets</a>
       <a class="row" data-same="reverse" data-lock href="#reverse">Reverse<span class="now" id="reverse-now"></span></a>
+      <a class="row" data-same="logo" href="#logo">Logo on my clips<span class="now" id="logo-now"></span></a>
     </div>
   </div>
   <div class="rows">
