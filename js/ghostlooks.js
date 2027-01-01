@@ -6,6 +6,7 @@ import { apart, createKeeper, createRoom, jumped, mendBodies, sceneOf, sureOf, t
 import { settled } from './covers.js';
 import { bareBelly, note, otherColour, printedFaces, steady } from './steady.js';
 import { between, greys, rushed } from './motion.js';
+import { createStrays } from './strays.js';
 
 const N = 256;
 // Only frames where nearly nothing happens are worked out. Measured on dancing: looser than this loses hands and whole
@@ -99,6 +100,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
   const ctx = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true, alpha: false });
   ctx.imageSmoothingQuality = 'medium';
   const bodies = [];
+  const strays = createStrays();
   let near = 0;
   let followed = 0;
   let last = null; // the last frame looked at
@@ -118,7 +120,9 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     bareBelly(f.px, f.person, f.head, body, seen[near].dets);
     body.seen = note(f.px, f.person, f.head, body.skin, seen[near].dets, before);
     before = f.px;
-    bodies.push({ t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) });
+    const stored = { t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) };
+    bodies.push(stored);
+    strays.add(f.t, stored, f.px, f.person, f.skin);
     if (f.view) room.add(f.view, body);
     held--;
     progress(Math.min(1, (f.t - range[0]) / (ends - range[0])));
@@ -196,6 +200,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     middle?.close();
     wrong ??= new Error('Outlines stopped');
   }
+  strays.end();
   const still = room.finish();
   if (still) for (const b of bodies) delete b.scene; // only needed where the camera moves
   return { bodies: steady(mendBodies(bodies)), room: still, followed };

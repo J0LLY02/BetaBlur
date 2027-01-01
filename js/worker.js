@@ -14,6 +14,7 @@ import { begun, clearOldParts, forgetParts, makeLong } from './long.js';
 import { makePmv } from './join.js';
 import { followThrough, outlineOf } from './marks.js';
 import { startScan } from './scan.js';
+import { createStrays } from './strays.js';
 
 const MAX_SECONDS = 90;
 const OUT_DIR = self.name || 'finished'; // this window's own, see app.js
@@ -281,13 +282,16 @@ async function wholeBodies({ input, track, audio, info, data, pool, check, range
   const keep = createKeeper(info.width, info.height);
   const frames = settled(data.frames);
   const bodies = [];
+  const strays = createStrays();
   const under = []; // looks asked for, oldest first
   let near = 0;
   const settle = async () => {
     const { t, seen } = under.shift();
     const raw = await seen;
     while (near < data.frames.length - 1 && Math.abs(data.frames[near + 1].t - t) <= Math.abs(data.frames[near].t - t)) near++;
-    bodies.push({ t, ...keep(raw, frames[near].dets) });
+    const { skin, tiny, cut, ...body } = keep(raw, frames[near].dets);
+    bodies.push({ t, ...body });
+    strays.add(t, { ...body, cut }, raw.px, raw.person, raw.skin); // it shares the outline
     progress(Math.min(1, (t - range[0]) / (ends - range[0])));
   };
   const look = async (sample, t) => {
@@ -315,6 +319,7 @@ async function wholeBodies({ input, track, audio, info, data, pool, check, range
     }
     if (tail) await look(tail, Math.max(first, tail.timestamp));
     while (under.length) await settle();
+    strays.end();
     return { bodies: mendBodies(bodies) };
   } finally {
     tail?.close();

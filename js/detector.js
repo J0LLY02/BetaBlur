@@ -296,7 +296,7 @@ export async function createDetector({ onProgress, slow = false, helped = false,
         d.mask = outlineMan(sample, d, hers);
       }
       if (eyes) {
-        findEyes ??= await createEyeFinder(await getOrt(), await download(`${MODELS}yunet-eyes.onnx`));
+        findEyes ??= await createEyeFinder(await getOrt(), await download(`${MODELS}yunet-eyes.onnx`), await download(`${MODELS}face-mesh.onnx`).catch(() => null));
         const faces = [];
         for (const d of dets.filter((q) => LABELS[q.c].startsWith('FACE') && q.s >= 0.1).sort((a, b) => b.s - a.s)) {
           if (faces.every((f) => overlap(f, d) < 0.5)) faces.push(d);

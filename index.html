@@ -123,6 +123,7 @@
     <label class="row" id="head-row"><span>Keep head</span><input id="head" type="checkbox"></label>
     <label class="row" id="colour-row"><span>Colour</span><input id="colour" type="color"></label>
   </div>
+  <div class="rows" id="bars-row" hidden><a class="row" data-same="bars" href="#bars">Where the bar goes<span class="now" id="bars-now"></span></a></div>
   <div id="words" class="field" hidden>
     <label for="message">Words on the bar</label>
     <select id="message">
@@ -215,6 +216,11 @@
     </select>
     <input id="own" type="text" maxlength="30" placeholder="Your words" aria-label="Your own words" hidden>
   </div>
+</section>
+
+<section data-page="bars" data-clip data-title="Where the bar goes" data-up="style" hidden>
+  <p class="hint">These get the bar and your words. Everything else you cover is pixelated.</p>
+  <div id="bar-list" class="rows"></div>
 </section>
 
 <section data-page="find" data-title="Find clips" hidden>

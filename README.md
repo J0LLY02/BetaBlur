@@ -8,7 +8,7 @@ The first page has one job: choose clips, tap **Pixelate**, watch the result, th
 
 **Quick check** appears under a finished clip when the detector half saw something, or a cover stopped part way through a shot. It plays each moment and asks whether to cover it. It cannot ask about something it did not see at all.
 
-**Reverse**, in Settings, covers the whole picture and shows only the parts picked there. Picking a cover style puts its best settings on (`STYLE_PRESETS` in `js/presets.js`), which can then be changed, except for Glass, where they stay locked. What is covered, the words and the colour stay as they were. **Presets** has ready-made ones: one per cover style sets how it looks, one per kind of clip sets what is covered, and one of each can be on together. Your own can be saved there too, for all clips or just one.
+**Reverse**, in Settings, covers the whole picture and shows only the parts picked there. Picking a cover style puts its best settings on (`STYLE_PRESETS` in `js/presets.js`), which can then be changed, except for Glass, where they stay locked. What is covered, the words and the colour stay as they were. With **Block bar**, **Where the bar goes** picks which parts get the bar and the words; everything else that is covered is pixelated. **Presets** has ready-made ones: one per cover style sets how it looks, one per kind of clip sets what is covered, and one of each can be on together. Your own can be saved there too, for all clips or just one.
 
 **Get ready to post**, under a finished clip, suggests RedGIFs tags and Niches from what is in it, then plans which day to post it to stay inside RedGIFs' limits. The list is under **Find**, **Clips to post**. Once a clip is on RedGIFs, its link can be sent on to Reddit or X with the post filled in. The person always uploads and publishes: the page never signs in anywhere and never asks for a password. The list is kept in the browser. Niches and Reddit groups are a snapshot in `js/niches.js`.
 
@@ -35,6 +35,7 @@ For a video over 90 seconds, choose **Cover all of it** or **Pick a part**. On a
 | `models/640m.onnx` | The bigger NudeNet detector, for computers only. AGPL-3.0. Weights stored as 16-bit. |
 | `models/320n.tflite` | The same model for the quicker engine, converted with onnx2tf, weights stored as 16-bit |
 | `models/yunet-eyes.onnx` | Eye finder: YuNet 2023mar from OpenCV Zoo (MIT), changed only to accept any picture size |
+| `models/face-mesh.onnx` | Marks the eyelids on a face: MediaPipe Face Mesh V2 from Google (Apache 2.0, licence text in `TOUCH-OUTLINE-LICENSE`), converted to ONNX with its weights as they were |
 | `models/cage.onnx` | Tells a chastity cage from everything else, so it is never covered: TinyCLIP ViT-8M/16 from Microsoft (MIT) with one extra layer trained on shop photos of cages. Stored as 8-bit. |
 | `models/touch-outline.tflite`, `.onnx` | Outlines what you tap: MediaPipe magic_touch from Google (Apache 2.0). The big layers of the TFLite file are stored as 8-bit; the other was converted to ONNX and to 16-bit |
 | `models/body-outline.tflite`, `.onnx` | Tells people from the room, and heads from bodies: MediaPipe selfie_multiclass_256x256 from Google (Apache 2.0). The big layers of the TFLite file are stored as 8-bit; the other was converted to ONNX and to 16-bit |
