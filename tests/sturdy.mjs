@@ -84,7 +84,7 @@ const jobs = {
     await page.close();
     await second.reload();
     await second.waitForFunction(() => document.body.dataset.ready === '1');
-    const left = () => second.evaluate(async () => { const all = []; for await (const [n, d] of (await navigator.storage.getDirectory()).entries()) if (/^finished/.test(n)) for await (const f of d.keys()) all.push(`${n}/${f}`); return all; });
+    const left = () => second.evaluate(async () => { const all = []; for await (const [n, d] of (await navigator.storage.getDirectory()).entries()) if (/^finished/.test(n)) for await (const f of d.keys()) all.push(`${n}/${f}`); return all; }).catch((e) => { if (/NotFoundError/.test(e.message)) return ['one went while it was being listed']; throw e; });
     for (let i = 0; i < 20 && (await left()).length; i++) await second.waitForTimeout(100);
     ok('and clears up once the first is closed', (await left()).length === 0, String(await left()));
   },

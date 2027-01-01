@@ -49,10 +49,10 @@ export function createCrew(size, onProgress = () => {}, job = 'parts') {
       const frame = sample.toVideoFrame();
       return ask(m, { frame, rotation: sample.rotation, flip: sample.flip, ...what }, [frame]);
     },
-    /** The outline of a 256 x 256 picture, for Glass. */
-    read(px) {
+    /** The outline of a 256 x 256 picture, { px, parts }, for Glass. */
+    read(picture) {
       if (broken) return Promise.reject(broken);
-      return ask(members.reduce((a, b) => (b.load < a.load ? b : a)), { px });
+      return ask(members.reduce((a, b) => (b.load < a.load ? b : a)), { read: picture });
     },
     /** A shape drawn by hand, or where it goes: see helper.js. */
     draw(message) { return broken ? Promise.reject(broken) : ask(members[0], { draw: message }); },
