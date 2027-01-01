@@ -7,6 +7,7 @@ import { settled } from './covers.js';
 import { bareBelly, note, otherColour, printedFaces, steady } from './steady.js';
 import { between, greys, rushed } from './motion.js';
 import { createStrays } from './strays.js';
+import { dropSpills, partsOf } from './whole.js';
 
 const N = 256;
 // Only frames where nearly nothing happens are worked out. Measured on dancing: looser than this loses hands and whole
@@ -74,18 +75,18 @@ export function createPool() {
  * halves do not wait for each other.
  * Returns how many that was.
  */
-async function fill(list, a, z, pool) {
+async function fill(list, a, z, see) {
   if (!list.length) return 0;
   const m = list.length >> 1;
   const f = list[m];
   const guess = between(a, z, f.greys, (f.t - a.t) / (z.t - a.t));
   if (guess.lost <= (list.length === 1 ? LOST : LOST_FAR)) {
     Object.assign(f, guess, { real: false });
-    const [p, q] = await Promise.all([fill(list.slice(0, m), a, z, pool), fill(list.slice(m + 1), a, z, pool)]);
+    const [p, q] = await Promise.all([fill(list.slice(0, m), a, z, see), fill(list.slice(m + 1), a, z, see)]);
     return p + q;
   }
-  Object.assign(f, await pool.look(f.px, f.t), { real: true });
-  const [p, q] = await Promise.all([fill(list.slice(0, m), a, f, pool), fill(list.slice(m + 1), f, z, pool)]);
+  Object.assign(f, await see(f), { real: true });
+  const [p, q] = await Promise.all([fill(list.slice(0, m), a, f, see), fill(list.slice(m + 1), f, z, see)]);
   return 1 + p + q;
 }
 
@@ -101,6 +102,14 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
   ctx.imageSmoothingQuality = 'medium';
   const bodies = [];
   const strays = createStrays();
+  /** Looks at a frame, knowing where the detector saw parts of her. */
+  const see = (f) => {
+    let lo = 0;
+    let hi = seen.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (seen[mid].t < f.t) lo = mid + 1; else hi = mid; }
+    if (lo && f.t - seen[lo - 1].t < seen[lo].t - f.t) lo--;
+    return pool.look({ px: f.px, parts: partsOf(seen[lo]?.dets || []) }, f.t);
+  };
   let near = 0;
   let followed = 0;
   let last = null; // the last frame looked at
@@ -120,7 +129,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     bareBelly(f.px, f.person, f.head, body, seen[near].dets);
     body.seen = note(f.px, f.person, f.head, body.skin, seen[near].dets, before);
     before = f.px;
-    const stored = { t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) };
+    const stored = { t: f.t, ...body, added: f.added, scene: sceneOf(f.px, info.width, info.height) };
     bodies.push(stored);
     strays.add(f.t, stored, f.px, f.person, f.skin);
     if (f.view) room.add(f.view, body);
@@ -134,10 +143,10 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     const list = waiting;
     last = f;
     waiting = [];
-    f.seen = pool.look(f.px, f.t).then((r) => { Object.assign(f, r, { real: true }); });
+    f.seen = see(f).then((r) => { Object.assign(f, r, { real: true }); });
     const work = Promise.all([f.seen, from?.seen]).then(() => Promise.all([
-      fill(list, from, f, pool),
-      skipped && jumped(from, f) ? pool.look(skipped.px, skipped.t) : null,
+      fill(list, from, f, see),
+      skipped && jumped(from, f) ? see(skipped) : null,
     ]));
     work.catch(() => {}); // reported below
     done = done.then(async () => { // in order
@@ -200,6 +209,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     middle?.close();
     wrong ??= new Error('Outlines stopped');
   }
+  dropSpills(bodies);
   strays.end();
   const still = room.finish();
   if (still) for (const b of bodies) delete b.scene; // only needed where the camera moves

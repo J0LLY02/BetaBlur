@@ -210,6 +210,7 @@ async function chipLook(style, main) {
       let seen;
       try {
         seen = await look(picture);
+        if (seen.doubt) return main(picture); // it needs the second model, which this chip cannot run
       } catch (e) {
         chip.get = null; // taken away: try again for the next clip
         throw e;
@@ -245,7 +246,7 @@ async function findOutlines(style, file, data, report, check, range = [0, Infini
   let opened = null;
   try {
     if (team) {
-      const look = glass ? (px) => team.read(px) : (sample) => team.look(sample, { body: true });
+      const look = glass ? (picture) => team.read(picture) : (sample) => team.look(sample, { body: true });
       for (let i = 0; i < team.size; i++) pool.add('main chip', look);
       // It may be the quicker one here even if it was not at finding parts.
       if (det.gpuWorks) chipLook(style, look).then((l) => pool.add('graphics chip', l, true), (e) => { trouble = String(e?.message || e).slice(0, 150); });

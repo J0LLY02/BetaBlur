@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.4.4. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.4.5. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -40,6 +40,7 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - A new file in `js/` also goes in `SMALL` in `sw.js`, so the app opens with no internet. A test checks this.
 - Each open window keeps its finished clips in a folder of its own and holds a lock of the same name (`js/app.js`, `js/worker.js`). Never delete a `finished-…` folder without checking its lock: that is how a second window used to wipe the first one's clips.
 - What Glass takes for skin, hair, room or clothes is put right in `js/steady.js`. Every rule there errs towards glass. If you change one, compare old and new on real clips and look for skin that is no longer covered, not only at the numbers.
+- Glass: the first outline model can miss a whole body in front of a busy room, and takes bare hips between straps for clothes. `js/whole.js` puts that right: it points the second model (Solid's) at the parts that were found, then takes what has the colour of her own skin. It only asks the second model when something looks missed, so easy clips stay quick. Dark pictures are made lighter before they are looked at (`gainFor`). Judge changes on dark, busy and strappy clips, not only on good ones.
 - Glass only works a frame out from its neighbours when next to nothing moves (`STIR`, `LOST` in `js/ghostlooks.js`). Loosening that is quicker, and loses whole hands for a moment. It must never depend on how busy the phone is.
 - `bar` in the settings says which parts get the bar with Block bar. The rest are pixelated (`hasBar` in `js/covers.js`). Settings saved before V1.3.4 do not have it, which means all of them.
 - The owner wants bars to be thin strips, never big squares, unless the part needs it. Over eyes her eyebrows and nose should show: with the usual cover size the bar is 0.425 as tall as her eyes are apart (`lidBar` in `js/eyes.js`). `STRIP` in `js/covers.js` says how much of each part's box a bar must cover. Never make one so thin that a nipple or genitals could show, unless the person picks a cover size under 100% themself.
@@ -71,7 +72,7 @@ There is no real phone or graphics chip here, so real speeds come from the owner
 
 - A top that really is unclear can go either way. Ties are settled by the rest of the shot, up to 3 seconds either side (`leaveCleavage`). Sensitivity above 70 covers every tie.
 - Bums are still wrongly covered now and then on clothed clips, at around one look in five on two older test clips (not on the four used for V1.3). The clothes rule does not touch them on purpose.
-- Glass: bikini parts seen side-on turn to glass when a bare breast or bum is half seen there, on purpose. Very bright bare legs taken for the room, a thigh very close to the camera or a fast, blurred hand missed by the outline for a look or two, dark rooms greyer. A printed bikini can still go partly to glass for up to a second while she turns side-on or a hand crosses it.
+- Glass: bikini parts seen side-on turn to glass when a bare breast or bum is half seen there, on purpose. Very bright bare legs taken for the room, a thigh very close to the camera or a fast, blurred hand missed by the outline for a look or two, dark rooms greyer. Very dark clips in strong red light are still patchy. Small bits of a skin-coloured curtain beside her, or letters on a busy print, can turn to glass. A printed bikini can still go partly to glass for up to a second while she turns side-on or a hand crosses it.
 - Glass: a bum box hides everything in it, clothes too, except where dressed bottoms are clearly seen (`plan.front`) or the bum has been unseen for a while (`guess`): there it only hides skin. Garters can still go to glass for a moment. The detector answers a little differently on a phone, so things can show there and not here: shrinking a clip to half size is a good way to get other answers.
 - A fast, blurred hand can show for a tenth of a second. `js/strays.js` finds bits of her the outline misses, by colours that are hers and not the room's. It cannot help where the room beside her has her colour.
 - Solid: two models draw each outline, and the second can drop an arm or leg at the edge of the picture. `keepSkin` in `js/body.js` puts bare skin back, but not a red chair or a wall of her colour. A thin line of an arm beside her hair can still show for a moment.

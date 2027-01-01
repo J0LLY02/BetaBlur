@@ -22,7 +22,7 @@ async function follow({ follow: mark, file, fps }) {
   } finally { input.dispose(); }
 }
 
-async function look({ id, warm, draw, px, frame, rotation, flip, body, eyes }) {
+async function look({ id, warm, draw, read, frame, rotation, flip, body, eyes }) {
   let sample = null;
   try {
     if (warm) {
@@ -35,9 +35,9 @@ async function look({ id, warm, draw, px, frame, rotation, flip, body, eyes }) {
       postMessage({ id, result: draw.soon || await (draw.follow ? follow(draw) : outlineOf(draw)) });
       return;
     }
-    if (px) {
+    if (read) {
       finder ??= await createBodyFinder(false);
-      const result = await finder.read(px);
+      const result = await finder.read(read);
       postMessage({ id, result }, [result.person.buffer, result.head.buffer, result.skin.buffer]);
       return;
     }

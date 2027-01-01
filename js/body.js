@@ -4,9 +4,9 @@ import { histogram, pieces, spread } from './outline.js';
 import { LABELS } from './covers.js';
 import { crewSize } from './crew.js';
 import { download, getOrt, mainChipModel, onnxModel, pace } from './lite.js';
+import { SIDE, findWhole, gainFor } from './whole.js';
 
 const N = 256; // both models see the picture squashed to a square
-const SIDE = 512;
 const BODY = new URL('../models/body-outline', import.meta.url).href;
 const TOUCH = new URL('../models/touch-outline', import.meta.url).href;
 export const LONG = 256; // long side of a stored outline
@@ -91,10 +91,11 @@ export function createSplitter(w = N, h = N) {
 function createReader(model) {
   const input = new Float32Array(N * N * 3);
   return async (px, clean = true) => {
+    const k = gainFor(px) / 255; // in the dark it finds next to nobody, so it gets a lighter copy
     for (let i = 0, j = 0; i < N * N * 4; i += 4) {
-      input[j++] = px[i] / 255;
-      input[j++] = px[i + 1] / 255;
-      input[j++] = px[i + 2] / 255;
+      input[j++] = Math.min(1, px[i] * k);
+      input[j++] = Math.min(1, px[i + 1] * k);
+      input[j++] = Math.min(1, px[i + 2] * k);
     }
     const raw = await model(input);
     const person = new Float32Array(N * N);
@@ -134,10 +135,25 @@ async function gpuBody() {
     }
   }
 }
-/** `read(px)`, as above, on the graphics chip. */
+/** For Glass: a look at a 256 x 256 picture. `picture`: { px, parts }, see whole.js. `run(which, input)`: `touch` false if it only has the first model. */
+function createSeer(run, touch = true) {
+  const read = createReader((input) => run(0, input));
+  return async ({ px, parts }) => {
+    const look = await read(px);
+    return parts ? findWhole(px, look, parts, touch ? (input) => run(1, input) : null) : look;
+  };
+}
+/** `read(picture)`, as above, on the graphics chip. */
 export async function createGpuReader() {
-  const run = await gpuBody();
-  return createReader((input) => run(input, [1, N, N, 3]));
+  const models = [await gpuBody()];
+  if ((await navigator.gpu.requestAdapter())?.features.has('shader-f16')) { // the second model needs 16-bit numbers
+    try {
+      const second = await onnxModel(await getOrt('webgpu'), await download(`${TOUCH}.onnx`), 'webgpu');
+      await second(new Float32Array(SIDE * SIDE * 4), SHAPES[1]); // the first go is slow, and shows whether it works
+      models.push(second);
+    } catch { /* then the main chip does the looks that need it */ }
+  }
+  return createSeer((which, input) => models[which](input, SHAPES[which]), models.length > 1);
 }
 /** Whether two answers for the same picture are the same, give or take. */
 export function sameLook(a, b) {
@@ -151,7 +167,7 @@ export function sameLook(a, b) {
  * answers are checked against the main chip's.
  */
 export async function createBodyFinder(gpu, report = () => {}) {
-  // Outlines for Glass never need the second model, so it waits until asked for.
+  // Glass only needs the second model where the first misses some of her, so it waits until asked for.
   const slow = [await mainChipModel(BODY), null];
   report(0.5);
   let fast = null;
@@ -188,8 +204,8 @@ export async function createBodyFinder(gpu, report = () => {}) {
   report(1);
   return {
     get kind() { return fast ? 'webgpu' : 'wasm'; },
-    /** For Glass: see createReader. Skips the second model, which is only needed for people as a whole. */
-    read: createReader((input) => run(0, input)),
+    /** For Glass: see createSeer. */
+    read: createSeer(run),
     infer: createInfer(run),
   };
 }
@@ -273,7 +289,8 @@ function createInfer(run) {
     if (points.length) {
       sample.draw(b, 0, 0, SIDE, SIDE);
       const big = b.getImageData(0, 0, SIDE, SIDE).data;
-      for (let i = 0; i < SIDE * SIDE; i++) { for (let j = 0; j < 3; j++) tap[i * 4 + j] = big[i * 4 + j] / 255; tap[i * 4 + 3] = 0; }
+      const k = gainFor(px) / 255;
+      for (let i = 0; i < SIDE * SIDE; i++) { for (let j = 0; j < 3; j++) tap[i * 4 + j] = Math.min(1, big[i * 4 + j] * k); tap[i * 4 + 3] = 0; }
       for (const [x, y] of points) {
         for (let v = -8; v <= 8; v++) for (let u = -8; u <= 8; u++) if (u * u + v * v <= 64) tap[((2 * y + v) * SIDE + 2 * x + u) * 4 + 3] = 1;
       }
