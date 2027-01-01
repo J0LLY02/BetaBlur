@@ -1111,10 +1111,12 @@ export function paintFrame(ctx, W, H, plan, marks, t, settings, brushes) {
       }
     }, original);
   }
+  // What was added by hand is never a bar with words: with those it is pixelated.
+  const byHand = settings.style === 'black' ? { ...settings, style: 'pixelate' } : settings;
   for (const m of live) {
     if (m.mode === 'uncover') through(() => drawShape(layer, W, H, m), original);
     else if (whole) through(() => drawShape(layer, W, H, m), fill);
-    else if (!m.mask) paintCovers(ctx, W, H, [m], settings, brushes);
+    else if (!m.mask) paintCovers(ctx, W, H, [m], byHand, brushes);
     else if (settings.style === 'blur') paintBlur(ctx, ctx.canvas, W, H, blurFor(m, W, H, settings), brushes, (mask, w, h, edge) => { edge(1.5); drawShape(mask, w, h, m, H / W / (h / w)); });
     else through(() => drawShape(layer, W, H, m), () => coverAll(layer, ctx, W, H, m, settings, small));
   }
@@ -1124,20 +1126,8 @@ export function paintFrame(ctx, W, H, plan, marks, t, settings, brushes) {
 /** Settings for a hand-drawn shape: small ones get finer blocks, so there is more than one in it. */
 const blurFor = (mark, W, H, settings) => ({ ...settings, pixel: Math.min(settings.pixel, (Math.min(mark.mask.w * W, mark.mask.h * H) / 2.5 / Math.min(W, H)) * 100) });
 
-/** Fills the whole layer with black and the message, or with blocks taken from the picture. */
+/** Fills the whole layer with blocks taken from the picture. */
 function coverAll(layer, ctx, W, H, mark, settings, small) {
-  if (settings.style === 'black') {
-    layer.fillStyle = '#000';
-    layer.fillRect(0, 0, W, H);
-    const { mask: k, m } = mark;
-    const words = settings.message.trim();
-    if (!words) return;
-    layer.globalCompositeOperation = 'source-atop'; // words stay inside the shape
-    const [a, b, tx, ty] = m;
-    const [px, py] = [k.cx * W, k.cy * H];
-    paintBar(layer, a * px - b * py + tx * W, b * px + a * py + ty * W, k.w * W * 0.8, k.h * H * 0.6, 0, words, true);
-    return;
-  }
   const block = blockOf(W, H, blurFor(mark, W, H, settings));
   const cols = Math.max(1, Math.round(W / block));
   const rows = Math.max(1, Math.round(H / block));

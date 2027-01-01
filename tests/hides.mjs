@@ -36,7 +36,8 @@ const found = await page.evaluate(async () => {
           for (const marks of [[], [drawn]]) {
             const c = new OffscreenCanvas(W, H).getContext('2d', { alpha: false, willReadFrequently: true });
             c.putImageData(noise, 0, 0);
-            paintFrame(c, W, H, plan, marks, 0.5, settings, brushes);
+            // A black bar under drawn pixels makes dark blocks beside light ones, which are not detail: leave the bars out.
+            paintFrame(c, W, H, marks.length && style === 'black' ? { ...plan, tracks: [] } : plan, marks, 0.5, settings, brushes);
             const { data } = c.getImageData(0, 0, W, H);
             const at = (x, y) => data[(y * W + x) * 4];
             // Neighbours that differ a lot, of all neighbours. In the noise it is half of them.
@@ -54,6 +55,22 @@ const found = await page.evaluate(async () => {
         }
       }
     }
+  }
+  // With a bar and words on her, what is added by hand is pixelated: no black, no words.
+  const [W, H] = [720, 1280];
+  const c = new OffscreenCanvas(W, H).getContext('2d', { alpha: false, willReadFrequently: true });
+  const box = { x: 0.1, y: 0.1, w: 0.3, h: 0.06 };
+  const track = { part: 'breasts', points: [0, 1].map((t) => ({ t, cx: box.x + box.w / 2, cy: box.y + box.h / 2, ...box })) };
+  const plan = { tracks: [track], men: [], hers: [], cuts: [] };
+  const settings = { ...structuredClone(DEFAULTS), style: 'black', message: 'BLOCKED' };
+  const spot = { part: 'bum', points: [0, 1].map((t) => ({ t, cx: 0.5, cy: 0.7, w: 0.3, h: 0.1 })) };
+  for (const [name, mark, [x, y]] of [['drawn', { mode: 'cover', from: 0, to: 1, at: 0.5, mask: mask(0.3, 0.2) }, [0.45, 0.4]], ['from Quick check', { mode: 'cover', from: 0, to: 1, points: spot.points }, [0.5, 0.7]]]) {
+    for (let j = 0; j < H; j += 4) for (let i = 0; i < W; i += 4) { c.fillStyle = (i + j) % 8 ? '#ff8040' : '#c04010'; c.fillRect(i, j, 4, 4); }
+    paintFrame(c, W, H, plan, [mark], 0.5, settings, makeBrushes());
+    const { data } = c.getImageData((x - 0.08) * W, (y - 0.03) * H, 0.16 * W, 0.06 * H);
+    for (let i = 0; i < data.length; i += 4) if (data[i] < 120 || data[i + 2] > 120) { out.push(`${name} is not plain pixels: ${data.slice(i, i + 3)}`); break; }
+    const bar = c.getImageData(0.12 * W, 0.11 * H, 1, 1).data;
+    if (bar[0] + bar[1] + bar[2] > 30) out.push('the bar on her is gone');
   }
   return out;
 });

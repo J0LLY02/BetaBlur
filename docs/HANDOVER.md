@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.4.5. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.4.6. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -44,6 +44,7 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - Glass only works a frame out from its neighbours when next to nothing moves (`STIR`, `LOST` in `js/ghostlooks.js`). Loosening that is quicker, and loses whole hands for a moment. It must never depend on how busy the phone is.
 - `bar` in the settings says which parts get the bar with Block bar. The rest are pixelated (`hasBar` in `js/covers.js`). Settings saved before V1.3.4 do not have it, which means all of them.
 - The owner wants bars to be thin strips, never big squares, unless the part needs it. Over eyes her eyebrows and nose should show: with the usual cover size the bar is 0.425 as tall as her eyes are apart (`lidBar` in `js/eyes.js`). `STRIP` in `js/covers.js` says how much of each part's box a bar must cover. Never make one so thin that a nipple or genitals could show, unless the person picks a cover size under 100% themself.
+- With Block bar, whatever is added by hand or from Quick check is pixelated, never a bar with words: the owner asked for that. Glass's locked cover size and sensitivity only act on bare parts that are found. On clothed clips, 40 to 80 and 100% to 160% gave the same pictures.
 - Block bar has two sizes: `barCover` for the bars and `cover` for what it pixelates. Settings saved before V1.4.4 use the old size for both.
 - Cover size goes down to 50%. From 100% up, Pixelate fills every block a cover touches, so nothing in the box shows. Under 100% (`tight` in `js/covers.js`) it fills fewer of them, and from 70% down only blocks with their middle in the cover.
 - `leaveHim` in `js/covers.js` keeps a cover on her bum off his face and chest when he is behind her. It was only tried on made-up boxes, as there was no clip of it.
