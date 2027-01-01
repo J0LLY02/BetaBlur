@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.3.4. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.4. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -27,7 +27,7 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 
 **Look**
 1. Minimal: more pages rather than more buttons on one page. Plain words.
-2. Pale blue, pink and white on dark. No flag in the logo, first page or tab icons.
+2. Pale blue, pink and white on dark. No flag in the logo, first page or tab icons. Since V1.4 everything is cut from square pixels like the logo (`clip-path` at the top of `style.css`, `--s` is the size of a pixel), and each colour has one job: pink does something, white keeps something, blue goes somewhere, amber takes something away.
 3. Made for a Pixel 10a first (`tests/phone.mjs`). The computer version is the same site with extras.
 4. Errors say what to do next, and can be copied.
 
@@ -43,6 +43,7 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - Glass only works a frame out from its neighbours when next to nothing moves (`STIR`, `LOST` in `js/ghostlooks.js`). Loosening that is quicker, and loses whole hands for a moment. It must never depend on how busy the phone is.
 - `bar` in the settings says which parts get the bar with Block bar. The rest are pixelated (`hasBar` in `js/covers.js`). Settings saved before V1.3.4 do not have it, which means all of them.
 - The owner wants bars to be thin strips, never big squares, unless the part needs it. Over eyes her eyebrows and nose should show: with the usual cover size the bar is 0.425 as tall as her eyes are apart (`lidBar` in `js/eyes.js`). `STRIP` in `js/covers.js` says how much of each part's box a bar must cover. Never make one so thin that a nipple or genitals could show.
+- The picture on the settings pages (`js/preview.js`) is a drawing covered by `makePlan` and `paintFrame`, the same as a clip, so it cannot show something a clip would not get. Only Glass and Solid are drawn by hand there, as they need outlines. Keep it a drawing, never a photo.
 - `LOOKAHEAD` in `js/covers.js` limits how far ahead any covering rule may look, because clips are saved while still being looked through.
 
 ## Testing

@@ -70,27 +70,56 @@ const allBars = (s) => covered(s).every((id) => hasBar(s, id));
 const barName = (id) => PARTS.find((p) => p.id === id).name.replace(' only', '');
 const BY_GLASS = 'Set by Glass';
 
+// What these settings do, shown on a drawing. It is only fetched and painted where it can be seen.
+const picture = el('canvas', { id: 'picture', width: 832, height: 784 });
+picture.setAttribute('role', 'img');
+picture.setAttribute('aria-label', 'How it will look');
+const painted = new Map(); // small picture -> what it shows
+let due = false;
+function paint() {
+  if (due) return;
+  due = true;
+  requestAnimationFrame(async () => {
+    const { paintPreview, paintThumb } = await import('./preview.js');
+    due = false;
+    const s = settingsNow();
+    if (picture.isConnected) paintPreview(picture, inUse(s));
+    const thumb = (canvas, look) => {
+      const key = [look.style, look.colour, look.head, look.pixel].join();
+      if (!canvas.checkVisibility() || painted.get(canvas) === key) return;
+      paintThumb(canvas, look);
+      painted.set(canvas, key);
+    };
+    for (const c of document.querySelectorAll('#style canvas')) thumb(c, c.dataset.look === s.style ? s : withStyle(s, c.dataset.look));
+    thumb($('style-swatch'), s);
+    thumb($('bar-swatch'), settings);
+  });
+}
+export const paintSwatches = paint;
+
 /** `find(id)` gives the clip with that number. */
 export function onClipSettings(find) {
   clipCalled = find;
-  const open = (title) => (id) => {
+  const open = (title, page) => (id) => {
     clip = id ? clipCalled(id) : null;
     if (id && !clip) return false;
+    if (page) document.querySelector(`[data-page=${page}] .stage`).append(picture);
     for (const a of document.querySelectorAll('[data-same]')) a.href = linkTo(a.dataset.same, id);
     showSettings();
     return clip && title ? title : undefined;
   };
   const leave = () => {
     clip = null;
+    picture.remove();
     for (const a of document.querySelectorAll('[data-same]')) a.href = linkTo(a.dataset.same);
     showSettings();
   };
-  onPage('style', open('Style for this clip'), leave);
-  onPage('parts', open('Cover in this clip'), leave);
-  onPage('bars', open('Bar, this clip'), leave);
-  onPage('clothed', open('Clothed, this clip'), leave);
-  onPage('tuning', open('Size, this clip'), leave);
-  onPage('reverse', open('Reverse, this clip'), leave);
+  onPage('style', open('Style for this clip', 'style'), leave);
+  onPage('parts', open('Cover in this clip', 'parts'), leave);
+  onPage('bars', open('Bar, this clip', 'bars'), leave);
+  onPage('clothed', open('Clothed, this clip', 'clothed'), leave);
+  onPage('tuning', open('Size, this clip', 'tuning'), leave);
+  onPage('reverse', open('Reverse, this clip', 'reverse'), leave);
   const own = open('Settings for this clip');
   onPage('own', (id) => {
     const title = own(id);
@@ -101,6 +130,7 @@ export function onClipSettings(find) {
   return { open: open(), leave };
 }
 
+let shown = false; // the first time, no page is open yet
 export function showSettings() {
   const usual = settings;
   const s = inUse(now());
@@ -155,9 +185,8 @@ export function showSettings() {
   $('style-now').textContent = STYLES[style].name;
   $('clothed-now').textContent = parts(count(true));
   $('parts-now').textContent = locked ? BY_GLASS : parts(count(false) + count(true));
-  $('bar-swatch').dataset.look = usual.style;
-  $('style').style.setProperty('--solid', s.colour);
-  $('bar-swatch').style.setProperty('--solid', usual.colour);
+  $('style-does').textContent = STYLES[style].does;
+  if (shown) paint();
 }
 function save() {
   if (clip) { showSettings(); changed(clip); return; }
@@ -203,11 +232,10 @@ $('reverse').onchange = () => {
   }
   save();
 };
-for (const [value, { name, does }] of Object.entries(STYLES)) {
-  const swatch = el('span', { className: 'swatch' });
+for (const [value, { name }] of Object.entries(STYLES)) {
+  const swatch = el('canvas', { className: 'swatch', width: 132, height: 132 });
   swatch.dataset.look = value;
-  $('style').append(el('label', { className: 'row' }, el('input', { type: 'radio', name: 'style', value }), swatch,
-    el('span', {}, el('strong', { textContent: name }), el('small', { textContent: does }))));
+  $('style').append(el('label', {}, el('input', { type: 'radio', name: 'style', value }), swatch, name));
 }
 $('style').onchange = (e) => {
   const style = e.target.value;
@@ -274,5 +302,7 @@ $('reset').onclick = () => {
   say('Settings are back to how they started.', () => { Object.assign(settings, before); save(); });
 };
 showSettings();
+shown = true;
+onPage('settings', paint);
 /** For changes made elsewhere. */
 export const settingsChanged = () => { showSettings(); changed(); };

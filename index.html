@@ -6,7 +6,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: https:; frame-src https://www.ripredgifs.com https://ripredgifs.com; worker-src 'self' blob:; form-action 'self'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#1d1726">
+<meta name="theme-color" content="#17121e">
 <title>Betablur</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/logo-192.png">
@@ -14,15 +14,21 @@
 <link rel="stylesheet" href="style.css">
 <link rel="modulepreload" href="js/app.js">
 <link rel="modulepreload" href="js/background.js">
+<link rel="modulepreload" href="js/body.js">
 <link rel="modulepreload" href="js/button.js">
 <link rel="modulepreload" href="js/check.js">
 <link rel="modulepreload" href="js/covers.js">
 <link rel="modulepreload" href="js/device.js">
 <link rel="modulepreload" href="js/doubts.js">
 <link rel="modulepreload" href="js/editor.js">
+<link rel="modulepreload" href="js/eyes.js">
 <link rel="modulepreload" href="js/favourites.js">
+<link rel="modulepreload" href="js/glass.js">
+<link rel="modulepreload" href="js/left.js">
 <link rel="modulepreload" href="js/links.js">
 <link rel="modulepreload" href="js/looks.js">
+<link rel="modulepreload" href="js/men.js">
+<link rel="modulepreload" href="js/outline.js">
 <link rel="modulepreload" href="js/presets.js">
 <link rel="modulepreload" href="js/pages.js">
 <link rel="modulepreload" href="js/pmv.js">
@@ -30,6 +36,8 @@
 <link rel="modulepreload" href="js/post.js">
 <link rel="modulepreload" href="js/posting.js">
 <link rel="modulepreload" href="js/settings.js">
+<link rel="modulepreload" href="js/shots.js">
+<link rel="modulepreload" href="js/timings.js">
 </head>
 <body>
 <div id="progress" hidden>
@@ -55,14 +63,13 @@
     </label>
     <button id="recent" class="quiet">Recent downloads</button>
     <input id="recent-files" type="file" accept="video/*,application/x-clip" multiple hidden>
+    <a class="quiet" role="button" href="#pmv">PMV maker</a>
     <p class="hint" data-tip="recent">Not in the list? Tap the menu at the top left, then Downloads.</p>
-    <a class="button quiet plain" href="#pmv">PMV maker</a>
   </div>
   <p id="batch" class="hint" role="status" hidden></p>
-  <div class="rows"><label id="auto-row" class="row" hidden><span>Save each one when it is done</span><input id="auto" type="checkbox" checked></label></div>
   <ul id="clips"></ul>
   <button id="save-all" class="quiet" hidden>Save all</button>
-  <a id="to-pmv" class="button quiet plain" href="#pmv" hidden>Make a PMV</a>
+  <a id="to-pmv" class="quiet" role="button" href="#pmv" hidden>Make a PMV</a>
 </main>
 
 <section data-page="add" data-title="Add clips" data-up="cover" hidden></section>
@@ -116,7 +123,9 @@
 <section data-page="trim" data-title="Trim" data-up="cover" hidden><div id="trim"></div></section>
 
 <section data-page="style" data-clip data-title="Cover style" data-up="settings" hidden>
-  <div class="rows" id="style"></div>
+  <div class="stage"></div>
+  <div id="style"></div>
+  <p id="style-does" class="hint"></p>
   <div class="rows">
     <div class="row dial" id="pixel-row" role="group" aria-label="Pixel size"><span id="pixel-name">Pixel size</span>
       <button data-dial="pixel" data-by="-1" aria-label="Less">−</button><output id="pixel-out"></output><button data-dial="pixel" data-by="1" aria-label="More">+</button></div>
@@ -219,6 +228,7 @@
 </section>
 
 <section data-page="bars" data-clip data-title="Where the bar goes" data-up="style" hidden>
+  <div class="stage"></div>
   <p class="hint">These get the bar and your words. Everything else you cover is pixelated.</p>
   <div id="bar-list" class="rows"></div>
 </section>
@@ -338,7 +348,7 @@
   <div id="web-tip" data-tip="download"><p class="hint">In RedGIFs, share the clip to Betablur and its link lands here. When it has saved, tap Add downloads.</p><button id="web-close" aria-label="Hide this message">✕</button></div>
   <p id="waiting" class="hint" hidden><span></span><button id="waiting-last" class="plain">Only last one</button></p>
   <div id="frames"></div>
-  <button id="web-add">Add downloads</button>
+  <button id="web-add" class="big">Add downloads</button>
 </section>
 
 <section data-page="link" data-title="Paste a link" data-up="find" hidden>
@@ -375,14 +385,19 @@
 </section>
 
 <section data-page="settings" data-title="Settings" hidden>
-  <div class="rows" id="main-rows">
-    <a class="row" data-same="style" href="#style">Cover style<span class="now" id="style-now"></span></a>
-    <a class="row" data-same="parts" data-lock href="#parts">What to cover<span class="now" id="parts-now"></span></a>
-    <a class="row" data-same="tuning" data-lock href="#tuning">Size and sensitivity<span class="now" id="tuning-now"></span></a>
-    <a class="row" data-same="reverse" data-lock href="#reverse">Reverse<span class="now" id="reverse-now"></span></a>
-    <a class="row" data-same="looks" href="#looks">Presets</a>
+  <div id="main-rows">
+    <div class="rows">
+      <a class="row" data-same="style" href="#style"><canvas class="swatch" id="style-swatch" width="132" height="132"></canvas>Cover style<span class="now" id="style-now"></span></a>
+      <a class="row" data-same="parts" data-lock href="#parts">What to cover<span class="now" id="parts-now"></span></a>
+      <a class="row" data-same="tuning" data-lock href="#tuning">Size and sensitivity<span class="now" id="tuning-now"></span></a>
+    </div>
+    <div class="rows">
+      <a class="row" data-same="looks" href="#looks">Presets</a>
+      <a class="row" data-same="reverse" data-lock href="#reverse">Reverse<span class="now" id="reverse-now"></span></a>
+    </div>
   </div>
   <div class="rows">
+    <label class="row"><span>Save clips as they finish<small>When you do more than one</small></span><input id="auto" type="checkbox" checked></label>
     <a class="row" href="#background">Working in the background</a>
     <a class="row" href="#backup">Favourites backup</a>
     <a class="row" href="#timings">Timings</a>
@@ -401,6 +416,7 @@
 </section>
 
 <section data-page="parts" data-clip data-title="What to cover" data-up="settings" hidden>
+  <div class="stage"></div>
   <div class="rows">
     <label class="row"><span>Never cover men</span><input id="men" type="checkbox"></label>
     <a class="row" data-same="clothed" href="#clothed">Covered by clothes<span class="now" id="clothed-now"></span></a>
@@ -409,11 +425,13 @@
 </section>
 
 <section data-page="clothed" data-clip data-title="Covered by clothes" data-up="parts" hidden>
+  <div class="stage"></div>
   <p class="hint">Tick these to cover parts even when she is dressed.</p>
   <div id="parts-clothed" class="rows"></div>
 </section>
 
 <section data-page="tuning" data-clip data-title="Size and sensitivity" data-up="settings" hidden>
+  <div class="stage"></div>
   <div class="rows"><div class="row dial" role="group" aria-label="Cover size"><span>Cover size</span>
       <button data-dial="cover" data-by="-1" aria-label="Less">−</button><output id="cover-out"></output><button data-dial="cover" data-by="1" aria-label="More">+</button></div></div>
   <p class="hint">How far covers reach past each part.</p>
@@ -423,6 +441,7 @@
 </section>
 
 <section data-page="reverse" data-clip data-title="Reverse" data-up="settings" hidden>
+  <div class="stage"></div>
   <div class="rows"><label class="row"><span>Cover all but what I pick</span><input id="reverse" type="checkbox"></label></div>
   <p class="hint">Covers the whole picture and only shows the parts you pick.</p>
   <div id="shows"><p>Show only</p><div id="show-list" class="rows"></div></div>
@@ -460,7 +479,7 @@
 <p id="says" role="status"></p>
 <footer>
   <div id="bar">
-    <a id="bar-style" href="#style"><span class="swatch" id="bar-swatch"></span>Style</a>
+    <a id="bar-style" href="#style"><canvas class="swatch" id="bar-swatch" width="132" height="132"></canvas>Style</a>
     <button id="go" class="big" disabled>Pixelate</button>
   </div>
   <nav id="tabs">

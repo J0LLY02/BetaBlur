@@ -51,7 +51,7 @@ function point(clip, link) {
   link.textContent = !post ? 'Get ready to post' : post.posted ? 'Posted' : 'On your list to post';
 }
 export function postLink(clip) {
-  const link = el('a', { className: 'button quiet plain' });
+  const link = el('a', { className: 'quiet' });
   links.set(clip, link);
   point(clip, link);
   return link;

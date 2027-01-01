@@ -13,9 +13,9 @@ import { $, el, go, goHome, here, linkTo, onPage, refreshPage, say, showPage } f
 import { setUpPmv } from './pmv.js';
 import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
-import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
+import { STYLES, inShort, onClipSettings, onSettings, paintSwatches, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.3.4';
+export const VERSION = '1.4';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -258,6 +258,7 @@ function refresh() {
   document.body.classList.toggle('has-clips', clips.length > 0);
   for (const c of clips) c.li.classList.toggle('making', making(c));
   refreshPage('clip');
+  if (clips.length) paintSwatches();
   $('save-all').hidden = isPhone || clips.filter((c) => c.out).length < 2;
   $('update').hidden = !newer || !!busy;
   $('to-pmv').hidden = !clips.some((c) => c.out && !c.pmv);
@@ -270,7 +271,6 @@ function refresh() {
   const styles = new Set((ready.length ? ready : [{}]).map((c) => settingsOf(c).style));
   const { name, button = name } = STYLES[[...styles][0]];
   const todo = ready.filter((c) => c.state !== 'done').length;
-  $('auto-row').hidden = todo < 2;
   make.textContent = nothing ? 'Nothing ticked to cover'
     : todo > 1 ? `Cover all ${todo}`
       : (styles.size > 1 ? 'Cover them' : button) + (ready.length && !todo ? ' again' : '');
@@ -481,7 +481,7 @@ function onWorker(m) {
       clip.status.textContent = m.begun ? `${secs(m.info.duration)} long. ${Math.floor(m.begun.p * 100)}% was done last time.` : `${secs(m.info.duration)} long.`;
       clip.body.replaceChildren(
         el('button', { className: 'button', textContent: m.begun ? 'Carry on' : 'Cover all of it', onclick: () => takeAll(clip, m) }),
-        el('a', { className: 'button quiet plain', href: linkTo('trim', clip.id), textContent: 'Pick a part' }));
+        el('a', { className: 'quiet', href: linkTo('trim', clip.id), textContent: 'Pick a part' }));
       refresh();
       return;
     }
