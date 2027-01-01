@@ -25,11 +25,12 @@ const found = await page.evaluate(async () => {
     for (const careful of W > 2000 ? [false] : [false, true]) {
       const brushes = makeBrushes({ willReadFrequently: careful });
       for (const style of ['pixelate', 'blur', 'black']) {
-        for (const pixel of [3, 6, 15]) {
+        for (const pixel of [3, 6, 15]) for (const part of style === 'black' ? ['breasts', 'bum'] : ['breasts']) {
+          const strip = style === 'black' && part === 'breasts' ? 0.2 : 0; // a bar is a thin strip: it leaves this much at the top and bottom
           const point = (t, b) => ({ t, cx: b.x + b.w / 2, cy: b.y + b.h / 2, ...b });
           const boxes = [{ x: 0.1, y: 0.1, w: 0.3, h: 0.2 }, { x: 0.6, y: 0.55, w: 0.05, h: 0.04 }, { x: 0.9, y: 0.9, w: 0.2, h: 0.2 }];
           const bar = { x: 0.55, y: 0.2, w: 0.2, h: 0.1, long: 0.2, tall: 0.05, tilt: 0.4 };
-          const plan = { tracks: [...boxes, bar].map((b) => ({ part: 'breasts', points: [point(0, b), point(1, b)] })), men: [], hers: [], cuts: [] };
+          const plan = { tracks: [...boxes, bar].map((b) => ({ part, points: [point(0, b), point(1, b)] })), men: [], hers: [], cuts: [] };
           const settings = { ...structuredClone(DEFAULTS), style, pixel, cover: 100, message: '' };
           const drawn = { mode: 'cover', from: 0, to: 1, at: 0.5, mask: mask(0.2, 0.2) };
           for (const marks of [[], [drawn]]) {
@@ -46,9 +47,9 @@ const found = await page.evaluate(async () => {
               return n / all;
             };
             const areas = marks.length ? [(x, y) => x > 0.3 * W + 1 && x < 0.5 * W - 2 && y > 0.3 * H + 1 && y < 0.5 * H - 2]
-              : [...boxes.map((b) => (x, y) => x >= Math.ceil(b.x * W) && x < Math.floor((b.x + b.w) * W) - 1 && y >= Math.ceil(b.y * H) && y < Math.floor((b.y + b.h) * H)),
+              : [...boxes.map((b) => (x, y) => x >= Math.ceil(b.x * W) && x < Math.floor((b.x + b.w) * W) - 1 && y >= Math.ceil((b.y + b.h * strip) * H) && y < Math.floor((b.y + b.h * (1 - strip)) * H)),
                 (x, y) => { const [dx, dy] = [x + 0.5 - 0.65 * W, y + 0.5 - 0.25 * H]; return Math.abs(dx * Math.cos(0.4) + dy * Math.sin(0.4)) < 0.1 * W - 2 && Math.abs(dy * Math.cos(0.4) - dx * Math.sin(0.4)) < 0.025 * W - 2; }];
-            areas.forEach((a, i) => { const s = sharp(a); if (!(s < 0.002)) out.push(`${W}x${H} ${style} ${pixel}%${careful ? ' careful' : ''} ${marks.length ? 'drawn' : i}: ${(s * 100).toFixed(1)}%`); });
+            areas.forEach((a, i) => { const s = sharp(a); if (!(s < 0.002)) out.push(`${W}x${H} ${style} ${part} ${pixel}%${careful ? ' careful' : ''} ${marks.length ? 'drawn' : i}: ${(s * 100).toFixed(1)}%`); });
           }
         }
       }

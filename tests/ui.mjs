@@ -163,6 +163,23 @@ export default async ({ page, outDir, base }) => {
   await page.waitForFunction(() => document.body.dataset.ready === '1');
   ok('and then changed, which is remembered', await best() === '7%,130%,50' && await page.isChecked('#style input[value=blur]') && await page.isChecked('#part-belly'), await best());
   await page.goBack();
+  // The bar on some parts, pixels on the rest.
+  await page.click('#reset');
+  await page.click('a.row[href="#style"]');
+  await page.click('#style label:has-text("Block bar")');
+  ok('the bar goes on everything at first', await page.textContent('#bars-now') === 'Everything' && await page.isHidden('#pixel-row'));
+  await page.click('#bars-row a');
+  for (const p of ['Female genitals', 'Bum', 'Anus', 'Eyes']) await page.click(`#bar-list label:has-text("${p}")`);
+  ok('a part that was not covered is now, and it says so', /Eyes: now covered too/.test(await say()), await say());
+  await shot('bars');
+  await page.goBack();
+  ok('it says where the bar goes', await page.textContent('#bars-now') === 'Breasts, Eyes' && await page.isVisible('#pixel-row'), await page.textContent('#bars-now'));
+  await shot('bars-style');
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === '1');
+  const kept = await page.evaluate(() => JSON.parse(localStorage['clip-cover-settings']));
+  ok('kept, and the rest is still covered', kept.bar.eyes && kept.bar.breasts && !kept.bar.bum && !kept.bar.belly && kept.parts.eyes && kept.parts.bum && await page.textContent('#bars-now') === 'Breasts, Eyes');
+  await page.goBack();
   // Damaged settings must not stop the page from opening.
   await page.evaluate(() => localStorage.setItem('clip-cover-settings', '{"style":"nope","pixel":"x","cover":9999,"parts":null}'));
   await page.goto(`${base}#clip/c99`);

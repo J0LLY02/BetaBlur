@@ -4,6 +4,7 @@
 
 import { GLASS, JUMP, apart, backdropAt, bodyAt, glassAt, openRoom, roomFrom, sideOfCut, tinyOf } from './body.js';
 import { createGlass } from './glass.js';
+import { calmEyes } from './eyes.js';
 import { settleMen } from './men.js';
 import { cutsIn, shotAt } from './shots.js';
 
@@ -53,6 +54,7 @@ export const DEFAULTS = {
   background: true, // keep working when the page is not on screen
   reverse: false, // cover the whole picture except the parts in `show`
   show: Object.fromEntries(PARTS.filter((p) => !p.clothed).map((p) => [p.id, p.id === 'face'])),
+  bar: Object.fromEntries(PARTS.filter((p) => !p.clothed).map((p) => [p.id, true])), // for 'black': which parts get the bar. The rest are pixelated
 };
 
 // Glass finds skin by itself. Ticked parts only make sure of the bare ones, so more ticks just turn
@@ -74,6 +76,8 @@ export const LOOKAHEAD = LINK_FICKLE + HOLD + 2 * PRE + 1.5; // the last is for 
 export const isWhole = (style) => style === 'glass' || style === 'solid';
 /** Is everything covered but the parts in `show`? */
 export const isReverse = (s) => !!s.reverse && !isWhole(s.style);
+/** Whether a part gets the bar with 'black', dressed or bare. Anything that is not a part does. */
+export const hasBar = (s, part) => !part || s.bar?.[part.replace(/-c$/, '')] !== false;
 /** Eyes take a model of their own, so only look for them when asked to. */
 export const needsEyes = (s) => !!(isReverse(s) ? s.show.eyes || s.parts.eyes : s.parts.eyes);
 
@@ -427,7 +431,7 @@ export function buildTracks(frames, settings, strict = false, sure = cutsIn(fram
     tr.points = p.map((q, i) => ({
       t: q.t, cx: q.x + q.w / 2, cy: q.y + q.h / 2, w: near(i, 'w'), h: near(i, 'h'),
       ...(q.mask && { mask: q.mask }),
-      ...(q.long && { long: near(i, 'long'), tall: near(i, 'tall'), tilt: q.tilt }),
+      ...(q.long && { long: near(i, 'long'), tall: near(i, 'tall'), thin: near(i, 'thin') || near(i, 'tall'), tilt: q.tilt }),
     }));
   }
   return tracks;
@@ -465,10 +469,12 @@ export function boxesAt(tracks, t, settings, strict = false, shot = null) {
       let turn = (b.tilt - a.tilt) % Math.PI; // a bar looks the same upside down
       if (turn > Math.PI / 2) turn -= Math.PI;
       if (turn < -Math.PI / 2) turn += Math.PI;
-      const long = Math.max(a.long, b.long);
+      const size = (key) => a[key] + (b[key] - a[key]) * k; // each is already the biggest near it, so it can change smoothly
+      const moved = 0.25 * Math.abs(b.cy - a.cy) + size('long') * 0.15 * Math.abs(turn);
       Object.assign(box, {
-        long: long * g + 0.25 * Math.abs(b.cx - a.cx),
-        tall: Math.max(a.tall, b.tall) * g + 0.25 * Math.abs(b.cy - a.cy) + long * 0.15 * Math.abs(turn),
+        long: size('long') * g + 0.25 * Math.abs(b.cx - a.cx),
+        tall: size('tall') * g + moved,
+        thin: size('thin') * g + moved * 0.6,
         tilt: a.tilt + turn * k,
       });
     }
@@ -477,8 +483,13 @@ export function boxesAt(tracks, t, settings, strict = false, shot = null) {
   return out;
 }
 
-/** What was seen, once it is known what is his. */
-export const settled = (all, cuts = cutsIn(all)) => settleMen(all, all.map((f) => shotAt(cuts, f.t)));
+const FACES = ['FACE_FEMALE', 'FACE_MALE'].map(labelId);
+const isFace = (d) => FACES.includes(d.c);
+/** What was seen, once it is known what is his, and with eyes kept in place while they are hard to see. */
+export function settled(all, cuts = cutsIn(all)) {
+  const shots = all.map((f) => shotAt(cuts, f.t));
+  return calmEyes(settleMen(all, shots), shots, isFace);
+}
 
 /**
  * Everything needed to cover a clip: what to cover, and, when men are to be
@@ -580,13 +591,31 @@ export function joinBoxes(boxes) {
       if (w <= 0 || h <= 0 || w * h < 0.1 * Math.min(a.w * a.h, b.w * b.h)) continue;
       const x = Math.min(a.x, b.x);
       const y = Math.min(a.y, b.y);
-      out[i] = { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+      out[i] = { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y, lean: Math.min(a.lean || 0, b.lean || 0) };
       out.splice(j, 1);
       i = -1; // start again: the bigger box may now reach others
       break;
     }
   }
   return out;
+}
+
+// A bar is a thin strip, as tall as the part really needs: [share of its box, how many times wider than tall it is at least].
+// What counts of breasts and a belly is in the middle. Genitals need all of it. Anything else keeps its box.
+const STRIP = { breasts: [0.6, 2.5], belly: [0.5, 2.5], malechest: [0.5, 2.5], genitals: [1, 2], malegenitals: [1, 2], anus: [1, 2], feet: [0.8, 2], armpits: [0.8, 2] };
+/** The boxes to draw bars in, joined up where they overlap. */
+export function stripsFor(boxes, W, H) {
+  const thin = boxes.map((b) => {
+    const [tall, lean] = STRIP[b.part?.replace(/-c$/, '')] || [1, 0];
+    return { x: b.x, y: b.y + (b.h * (1 - tall)) / 2, w: b.w, h: b.h * tall, lean };
+  });
+  return joinBoxes(thin).map(({ x, y, w, h, lean }) => {
+    const wide = Math.max(w, (h * H * lean) / W);
+    let from = x + w / 2 - wide / 2;
+    if (from < 0) from = Math.min(0, x); // longer on the other side instead, so the words stay in the picture
+    else if (from + wide > 1) from = Math.max(1, x + w) - wide;
+    return { x: from, y, w: wide, h };
+  });
 }
 
 /** A black bar with a message that always reads the right way up. */
@@ -740,14 +769,21 @@ function paintBlocks(ctx, W, H, boxes, block, small) {
 /** Paints covers for one frame. `ctx` already holds the full picture. */
 export function paintCovers(ctx, W, H, all, settings, brushes) {
   if (!all.length) return;
+  if (settings.style === 'black') {
+    const rest = all.filter((b) => !hasBar(settings, b.part));
+    if (rest.length) { // first, so the bars and their words are on top
+      paintCovers(ctx, W, H, rest, { ...settings, style: 'pixelate' }, brushes);
+      all = all.filter((b) => hasBar(settings, b.part));
+    }
+  }
   const tilted = all.filter((b) => b.long);
   const boxes = all.filter((b) => !b.long);
   if (settings.style === 'black') {
-    for (const b of joinBoxes(boxes)) {
+    for (const b of stripsFor(boxes, W, H)) {
       paintBar(ctx, (b.x + b.w / 2) * W, (b.y + b.h / 2) * H, b.w * W, b.h * H, 0, settings.message);
     }
     for (const b of tilted) {
-      paintBar(ctx, (b.x + b.w / 2) * W, (b.y + b.h / 2) * H, b.long * W, b.tall * W, b.tilt, settings.message);
+      paintBar(ctx, (b.x + b.w / 2) * W, (b.y + b.h / 2) * H, b.long * W, (b.thin || b.tall) * W, b.tilt, settings.message);
     }
     return;
   }

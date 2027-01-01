@@ -24,8 +24,8 @@ export function greys(px) {
   return { big, small, least: half(small, new Float32Array(32 * 32), 32) };
 }
 
-/** Whether something as big as an arm is somewhere else in the second of two 256 x 256 pictures. */
-export function rushed(a, b) {
+/** Whether something as big as an arm is somewhere else in the second of two 256 x 256 pictures. `least`: how many squares of 1024 have to change. */
+export function rushed(a, b, least = 50) {
   let cells = 0;
   for (let y = 0; y < N; y += CELL) {
     for (let x = 0; x < N; x += CELL) {
@@ -36,7 +36,7 @@ export function rushed(a, b) {
           if (Math.abs(a[k] - b[k]) + Math.abs(a[k + 1] - b[k + 1]) + Math.abs(a[k + 2] - b[k + 2]) < 70) same++;
         }
       }
-      if (same < 3 && ++cells >= 50) return true; // measured: arms too fast to follow change 58 or more
+      if (same < 3 && ++cells >= least) return true; // measured: arms too fast to follow change 58 or more
     }
   }
   return false;

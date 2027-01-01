@@ -1,5 +1,5 @@
 // What to cover and how. Kept in this browser.
-import { DEFAULTS, PARTS, inUse, isReverse, isWhole } from './covers.js';
+import { DEFAULTS, PARTS, hasBar, inUse, isReverse, isWhole } from './covers.js';
 import { $, el, linkTo, onPage, say } from './pages.js';
 import { withStyle } from './presets.js';
 
@@ -13,15 +13,16 @@ export const STYLES = {
   glass: { name: 'Glass', does: 'Turns skin and face to glass, keeps hair and clothes. Picks its own best settings. Takes longest' },
   solid: { name: 'Solid', button: 'Fill', does: 'The whole body in one colour' },
 };
+const LISTS = ['parts', 'show', 'bar'];
 /** A full set of settings from saved ones, leaving out anything that makes no sense. */
 export function tidy(old) {
   const s = structuredClone(DEFAULTS);
-  for (const k of Object.keys(DEFAULTS)) if (typeof old?.[k] === typeof DEFAULTS[k] && k !== 'parts' && k !== 'show') s[k] = old[k];
+  for (const k of Object.keys(DEFAULTS)) if (typeof old?.[k] === typeof DEFAULTS[k] && !LISTS.includes(k)) s[k] = old[k];
   if (s.style === 'ghost') s.style = 'glass'; // its name until 1.25
   if (!STYLES[s.style]) s.style = DEFAULTS.style;
   if (!/^#[\da-f]{6}$/i.test(s.colour)) s.colour = DEFAULTS.colour;
   for (const [k, { min, max }] of Object.entries(DIALS)) s[k] = Math.max(min, Math.min(max, s[k]));
-  for (const k of ['parts', 'show']) for (const id of Object.keys(DEFAULTS[k])) s[k][id] = !!(old?.[k]?.[id] ?? DEFAULTS[k][id]);
+  for (const k of LISTS) for (const id of Object.keys(DEFAULTS[k])) s[k][id] = !!(old?.[k]?.[id] ?? DEFAULTS[k][id]);
   return s;
 }
 export const settings = tidy(null);
@@ -52,7 +53,7 @@ export function useSettings(next) {
   put(tidy(next));
   return () => put(before);
 }
-const plain = (s) => { const { reverse, show, background, ...rest } = tidy(inUse(s)); return JSON.stringify(isReverse(s) ? { ...rest, show } : rest); };
+const plain = (s) => { const { reverse, show, background, bar, ...rest } = tidy(inUse(s)); return JSON.stringify([rest, isReverse(s) && show, s.style === 'black' && PARTS.map((p) => s.parts[p.id] && hasBar(s, p.id))]); };
 export const sameSettings = (a, b) => plain(a) === plain(b);
 /** What makes these different from the usual ones, in a few words. */
 export function inShort(s) {
@@ -60,9 +61,13 @@ export function inShort(s) {
   if (isReverse(s)) return `${STYLES[s.style].name}, all but ${PARTS.filter((p) => s.show[p.id]).map(name).join(', ') || 'nothing'}`;
   const parts = PARTS.filter((p) => s.parts[p.id] && !(s.men && MEN.includes(p.id))).map((p) => (p.clothed ? `clothed ${name(p)}` : name(p)));
   const what = isWhole(s.style) ? '' : parts.length > 3 ? `, ${parts.length} parts` : `, ${parts.join(', ') || 'nothing ticked'}`;
-  return `${STYLES[s.style].name}${what}`;
+  return `${STYLES[s.style].name}${s.style === 'black' && !allBars(s) ? ' and Pixelate' : ''}${what}`;
 }
 const MEN = ['malegenitals', 'malechest'];
+/** The parts that get covered, dressed or bare, by the name they share. */
+const covered = (s) => Object.keys(DEFAULTS.bar).filter((id) => (s.parts[id] || s.parts[`${id}-c`]) && !(s.men && MEN.includes(id)));
+const allBars = (s) => covered(s).every((id) => hasBar(s, id));
+const barName = (id) => PARTS.find((p) => p.id === id).name.replace(' only', '');
 const BY_GLASS = 'Set by Glass';
 
 /** `find(id)` gives the clip with that number. */
@@ -82,6 +87,7 @@ export function onClipSettings(find) {
   };
   onPage('style', open('Style for this clip'), leave);
   onPage('parts', open('Cover in this clip'), leave);
+  onPage('bars', open('Bar, this clip'), leave);
   onPage('clothed', open('Clothed, this clip'), leave);
   onPage('tuning', open('Size, this clip'), leave);
   onPage('reverse', open('Reverse, this clip'), leave);
@@ -119,9 +125,16 @@ export function showSettings() {
     const v = s[b.dataset.dial];
     b.disabled = locked && b.dataset.dial !== 'pixel' || (b.dataset.by < 0 ? v <= min : v >= max);
   }
-  $('pixel-row').hidden = style !== 'pixelate' && style !== 'blur';
+  $('pixel-row').hidden = style !== 'pixelate' && style !== 'blur' && (style !== 'black' || allBars(s));
   $('pixel-name').textContent = style === 'blur' ? 'Blur strength' : 'Pixel size';
   $('words').hidden = style !== 'black';
+  $('bars-row').hidden = style !== 'black';
+  const barred = covered(s).filter((id) => hasBar(s, id));
+  $('bars-now').textContent = allBars(s) ? 'Everything' : barred.length > 2 ? `${barred.length} parts` : barred.map(barName).join(', ') || 'Nothing';
+  for (const id of Object.keys(s.bar)) {
+    $(`bar-${id}`).checked = barred.includes(id);
+    $(`bar-${id}`).parentElement.hidden = s.men && MEN.includes(id);
+  }
   $('head-row').hidden = style !== 'solid';
   $('colour-row').hidden = style !== 'solid';
   $('head').checked = s.head;
@@ -165,6 +178,21 @@ for (const id of Object.keys(DEFAULTS.show)) {
   const box = el('input', { type: 'checkbox', id: `show-${id}` });
   box.onchange = () => { mine().show[id] = box.checked; save(); };
   $('show-list').append(el('label', { className: 'row' }, el('span', { textContent: PARTS.find((p) => p.id === id).name }), box));
+}
+for (const id of Object.keys(DEFAULTS.bar)) {
+  const box = el('input', { type: 'checkbox', id: `bar-${id}` });
+  box.onchange = () => {
+    const before = structuredClone(now());
+    const s = structuredClone(before);
+    const fresh = box.checked && !covered(s).includes(id);
+    if (fresh) s.parts[id] = true;
+    // What is not covered yet is pixelated if it is ticked later, unless everything has the bar.
+    for (const k of Object.keys(s.bar)) s.bar[k] = k === id ? box.checked : covered(before).includes(k) && hasBar(before, k);
+    if (allBars(s)) s.bar = structuredClone(DEFAULTS.bar);
+    const undo = useSettings(s);
+    say(fresh ? `${barName(id)}: now covered too, with the bar.` : '', fresh && undo);
+  };
+  $('bar-list').append(el('label', { className: 'row' }, el('span', { textContent: barName(id) }), box));
 }
 $('reverse').onchange = () => {
   const s = mine();

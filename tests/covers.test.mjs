@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULTS, EYES, LABELS, addTurned, boxesAt, buildTracks, joinBoxes, makePlan, markAt, markMen, menAt, readOutput, threshold, turnPicture } from '../js/covers.js';
+import { DEFAULTS, EYES, LABELS, addTurned, boxesAt, buildTracks, hasBar, joinBoxes, stripsFor, makePlan, markAt, markMen, menAt, readOutput, threshold, turnPicture } from '../js/covers.js';
 
 import { eyeBar } from '../js/eyes.js';
 import { inUse } from '../js/covers.js';
@@ -181,6 +181,28 @@ test('a bare bum misread as clothed is followed, but clothes alone are left', ()
   assert.equal(buildTracks(line(20, () => [det(0.3, 0.9, bumCovered)]), D).length, 0);
   const dressed = buildTracks(line(40, (t) => [det(0.3, 0.6, t < 1 ? bumId : bumCovered)]), D);
   assert.equal(boxesAt(dressed, 2, D).length, 0);
+});
+test('the bar goes on every part until told otherwise, dressed or bare alike', () => {
+  assert.ok(['eyes', 'breasts', 'breasts-c', undefined].every((p) => hasBar(DEFAULTS, p)));
+  const s = { bar: { ...DEFAULTS.bar, breasts: false } };
+  assert.deepEqual(['breasts', 'breasts-c', 'eyes', undefined].map((p) => hasBar(s, p)), [false, false, true, true]);
+  assert.equal(hasBar({}, 'eyes'), true); // settings saved before this was there
+});
+test('a bar is a thin strip, only as tall as the part needs', () => {
+  const [W, H] = [1080, 1920];
+  const shape = (b) => (b.w * W) / (b.h * H);
+  const [both, more] = stripsFor([{ part: 'breasts-c', x: 0.2, y: 0.3, w: 0.3, h: 0.17 }, { part: 'breasts-c', x: 0.45, y: 0.31, w: 0.3, h: 0.17 }], W, H);
+  assert.equal(more, undefined); // one bar over both
+  assert.ok(shape(both) >= 2.5 && both.x <= 0.2 && both.x + both.w >= 0.75 && both.y < 0.34 && both.y + both.h > 0.43);
+  const [side] = stripsFor([{ part: 'breasts', x: 0.02, y: 0.3, w: 0.2, h: 0.25 }], W, H); // one, from the side, at the edge
+  assert.ok(shape(side) >= 2.49 && side.x === 0 && side.x + side.w >= 0.22);
+  const low = { part: 'genitals', x: 0.4, y: 0.5, w: 0.15, h: 0.1 };
+  const [g] = stripsFor([low], W, H);
+  assert.ok(shape(g) >= 1.99 && g.y === 0.5 && Math.abs(g.h - 0.1) < 1e-9 && g.x < 0.4);
+  for (const part of ['bum', undefined]) { // all of it, and drawn by hand: as it is
+    const [b] = stripsFor([{ part, x: 0.1, y: 0.1, w: 0.4, h: 0.4 }], W, H);
+    assert.ok([b.x, b.y, b.w, b.h].every((v, i) => Math.abs(v - [0.1, 0.1, 0.4, 0.4][i]) < 1e-9));
+  }
 });
 test('a turned picture gives the same places back', () => {
   const [w, h, N] = [6, 4, 8];

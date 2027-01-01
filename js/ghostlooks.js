@@ -6,12 +6,17 @@ import { apart, createKeeper, createRoom, jumped, mendBodies, sceneOf, sureOf, t
 import { settled } from './covers.js';
 import { bareBelly, note, otherColour, printedFaces, steady } from './steady.js';
 import { between, greys, rushed } from './motion.js';
+import { createStrays } from './strays.js';
 
 const N = 256;
-const CALM = 12; // only frames this like the last look (of 255) are worked out
+// Only frames where nearly nothing happens are worked out. Measured on dancing: looser than this loses hands and whole
+// arms. It goes by the pictures alone, never by how busy the phone is, so a clip comes out the same every time.
+const CALM = 12; // this like the last look (of 255)
+const STIR = 30; // and fewer squares than this changed: see rushed()
+const MOST = 4; // one look for this many frames
 // More of her than this could not be followed: look after all.
-const LOST = 0.2; // right between two looks
-const LOST_FAR = 0.12; // further from them
+const LOST = 0.04; // right between two looks
+const LOST_FAR = 0.024; // further from them
 const AHEAD = 24; // most frames held at once
 
 /** Shares looks out over whoever is free. */
@@ -95,11 +100,9 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
   const ctx = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true, alpha: false });
   ctx.imageSmoothingQuality = 'medium';
   const bodies = [];
+  const strays = createStrays();
   let near = 0;
   let followed = 0;
-  let most = 4; // one look for this many frames; fewer when she is hard to follow
-  let rest = 0; // looks to go before trying to follow her again
-  let pause = 4;
   let last = null; // the last frame looked at
   let waiting = []; // frames after it, not looked at
   let held = 0;
@@ -117,7 +120,9 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     bareBelly(f.px, f.person, f.head, body, seen[near].dets);
     body.seen = note(f.px, f.person, f.head, body.skin, seen[near].dets, before);
     before = f.px;
-    bodies.push({ t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) });
+    const stored = { t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) };
+    bodies.push(stored);
+    strays.add(f.t, stored, f.px, f.person, f.skin);
     if (f.view) room.add(f.view, body);
     held--;
     progress(Math.min(1, (f.t - range[0]) / (ends - range[0])));
@@ -125,7 +130,6 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
   };
   /** `f` is looked at. The frames waiting before it are worked out once that is done, whatever is still to do before them. `skipped`: the frame halfway since the last one, if that may be needed. */
   const look = (f, skipped) => {
-    if (rest) rest--;
     const from = last;
     const list = waiting;
     last = f;
@@ -140,10 +144,6 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
       if (wrong) return;
       const [lost, half] = await work;
       followed += list.length - lost;
-      if (lost) {
-        most = Math.max(2, most >> 1);
-        if (lost * 2 >= list.length) { rest = pause; pause = Math.min(32, pause * 2); }
-      } else if (list.length) { most = Math.min(4, most + 1); pause = 4; }
       for (const g of list) finish(g);
       if (half) finish(Object.assign(skipped, sureOf(from, half, f), { real: true }));
       else if (skipped) held--;
@@ -160,9 +160,9 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     const px = draw(sample);
     const f = { t, px, tiny: tinyOf(px, N), greys: greys(px), view: room.see(sample) };
     held++;
-    if (!all && !rest && last && !end && waiting.length < most - 1 && apart(last.tiny, f.tiny) < CALM) { waiting.push(f); return; }
-    // Another shot, or a big change: the one before needs its own look too.
-    if (waiting.length && apart(waiting.at(-1).tiny, f.tiny) >= CALM) look(waiting.pop());
+    const calm = () => apart(last.tiny, f.tiny) < CALM && !rushed(last.px, px, STIR);
+    if (waiting.length && !calm()) look(waiting.pop()); // the one before needs its own look too
+    if (!all && last && !end && waiting.length < MOST - 1 && calm()) { waiting.push(f); return; }
     let half = null;
     if (skipped && last && !waiting.length && rushed(last.px, px)) { half = { t: skipped.timestamp, px: draw(skipped), view: null }; held++; }
     look(f, half);
@@ -200,6 +200,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     middle?.close();
     wrong ??= new Error('Outlines stopped');
   }
+  strays.end();
   const still = room.finish();
   if (still) for (const b of bodies) delete b.scene; // only needed where the camera moves
   return { bodies: steady(mendBodies(bodies)), room: still, followed };

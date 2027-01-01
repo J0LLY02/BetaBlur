@@ -45,7 +45,7 @@ async function look({ id, warm, draw, px, frame, rotation, flip, body, eyes }) {
     if (body) {
       finder ??= await createBodyFinder(false);
       const result = await finder.infer(sample);
-      postMessage({ id, result }, [result.px.buffer, result.person.buffer, result.head.buffer]);
+      postMessage({ id, result }, [result.px.buffer, result.person.buffer, result.head.buffer, result.skin.buffer]);
     } else {
       postMessage({ id, result: await (await getDetector()).detect(sample, eyes) });
     }

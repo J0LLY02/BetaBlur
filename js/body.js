@@ -290,7 +290,7 @@ function createInfer(run) {
       if (lead) keepSkin(px, person, skin);
     }
     dropScraps(person, N, N);
-    return { px, person, head };
+    return { px, person, head, skin };
   };
 }
 
