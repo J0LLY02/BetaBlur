@@ -1,5 +1,6 @@
 // Moments worth a second look: where something was half seen but not covered,
 // or a cover ended while the same shot went on. Pure logic, so it can be unit tested.
+import { leaveOthers } from './tone.js';
 import { BELOW, LABELS, PARTS, boxesAt, iou, isReverse, isWhole, labelsOf, markAt, match, settled, shotsOf } from './covers.js';
 import { bodyAt } from './body.js';
 import { shotAt } from './shots.js';
@@ -32,7 +33,8 @@ const point = (d, t) => ({ t, cx: d.x + d.w / 2, cy: d.y + d.h / 2, w: d.w, h: d
  */
 export function findDoubts(all, plan, settings, manual = []) {
   if (isReverse(settings) || all.length < 2) return [];
-  const frames = settled(all, plan.cuts);
+  let frames = settled(all, plan.cuts);
+  if (settings.men && settings.style !== 'glass') frames = leaveOthers(frames, (t) => shotAt(plan.cuts, t)); // the same as the covers
   const shots = shotsOf(frames);
   const ends = new Map(); // shot -> [first time, last time]
   frames.forEach((f, k) => { const e = ends.get(shots[k]); if (e) e[1] = f.t; else ends.set(shots[k], [f.t, f.t]); });

@@ -6,6 +6,7 @@ import { crewSize } from './crew.js';
 import { isPhone } from './device.js';
 import { pickOut } from './outline.js';
 import { createEyeFinder, overlap } from './eyes.js';
+import { addTones } from './tone.js';
 import { createCageFinder, isTurn } from './cage.js';
 import { download, getLite, getOrt, liteModel, noLite, onnxModel, pace } from './lite.js';
 
@@ -278,6 +279,7 @@ export async function createDetector({ onProgress, slow = false, helped = false,
       }
       if (big) addSecond(dets, await lookCloser(sample, w, h));
       markMen(dets);
+      addTones(dets, px, SIZE, w, h);
       // A place about to be covered may be a chastity cage: look closer.
       const maybe = dets.filter((d) => d.s >= 0.08 && CAGED.includes(LABELS[d.c]));
       if (isCage !== false && isTurn(sample.timestamp) && maybe.some((d) => LABELS[d.c] !== 'MALE_GENITALIA_EXPOSED' || dets.some((q) => LABELS[q.c] === 'BUTTOCKS_EXPOSED'))) {
