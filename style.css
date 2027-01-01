@@ -224,11 +224,12 @@ body.pc .on-phone, body:not(.pc) .on-pc { display: none; }
   .pc .clip-body video { max-height: 56dvh; }
   .pc #pick { aspect-ratio: 16 / 9; }
   .pc :is(#save-all, #to-pmv) { justify-self: start; min-width: 200px; }
-  .pc footer, body.pc:not([data-page=cover], [data-page=find], [data-page=favourites], [data-page=settings]) footer { display: block; left: var(--side); }
+  .pc footer, body.pc:not([data-page=cover], [data-page=find], [data-page=favourites], [data-page=settings]) footer { display: block; left: var(--side); padding-bottom: 0; }
   .pc #tabs { position: fixed; inset: 0 auto 0 0; width: var(--side); height: auto; margin: 0; padding: 92px 14px 14px; flex-direction: column; gap: 6px; background: #17121f; }
   .pc #tabs a { flex: none; height: 52px; padding-left: 26px; place-items: center start; border-radius: 14px; font-size: 1.05rem; }
   .pc #tabs a[aria-current] { background: var(--panel); }
-  .pc #tabs a[aria-current]::before { top: 16px; left: 10px; width: 5px; height: 20px; }
+  .pc #tabs a[aria-current]::before { top: 16px; left: 10px; width: 5px; height: 20px; border-radius: 3px; background: var(--pink); }
+  .pc [data-tip=recent] { display: none; }
   .pc.has-clips[data-page=cover] { padding-bottom: 120px; }
   .pc.has-clips[data-page=cover] #says { bottom: 100px; }
   .pc #says { left: calc(var(--side) + 16px); }

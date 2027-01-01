@@ -1,7 +1,8 @@
 // One member of the crew: looks at the single frames it is sent.
-import { VideoSample } from '../lib/mediabunny/mediabunny.min.mjs';
+import { ALL_FORMATS, BlobSource, Input, VideoSample } from '../lib/mediabunny/mediabunny.min.mjs';
 import { createBodyFinder } from './body.js';
 import { createDetector } from './detector.js';
+import { followThrough, outlineOf } from './marks.js';
 
 let detector = null;
 let finder = null;
@@ -10,13 +11,28 @@ let queue = Promise.resolve();
 const progress = (p) => postMessage({ progress: p });
 const getDetector = async () => { detector ??= await createDetector({ slow: true, onProgress: progress }); return detector; };
 
-async function look({ id, warm, px, frame, rotation, flip, body, eyes }) {
+/** Where the shape `mark` goes through a clip. */
+async function follow({ follow: mark, file, fps }) {
+  const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    const info = { width: await track.getDisplayWidth(), height: await track.getDisplayHeight(), duration: await track.computeDuration() };
+    await followThrough({ input, track, audio: await input.getPrimaryAudioTrack(), info }, fps, [mark], progress);
+    return mark.path;
+  } finally { input.dispose(); }
+}
+
+async function look({ id, warm, draw, px, frame, rotation, flip, body, eyes }) {
   let sample = null;
   try {
     if (warm) {
       if (warm === 'outlines') finder ??= await createBodyFinder(false);
       else await getDetector();
       postMessage({ id, result: true });
+      return;
+    }
+    if (draw) {
+      postMessage({ id, result: draw.soon || await (draw.follow ? follow(draw) : outlineOf(draw)) });
       return;
     }
     if (px) {
@@ -38,6 +54,7 @@ async function look({ id, warm, px, frame, rotation, flip, body, eyes }) {
   } finally {
     sample?.close();
     frame?.close();
+    draw?.picture?.close();
   }
 }
 onmessage = ({ data }) => { queue = queue.then(() => look(data)); };

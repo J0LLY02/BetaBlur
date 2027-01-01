@@ -3,7 +3,21 @@ const FILES = 'site-1.1.0'; // change this when anything in BIG changes
 const SHARED = 'shared-in';
 const BIG = /\/(lib|models|icons)\//;
 
-self.addEventListener('install', () => self.skipWaiting());
+/** What the app needs to open with no internet, kept from the first visit. The big files are kept once they are used. */
+const SMALL = [
+  './', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/background.js', 'js/body.js', 'js/button.js',
+  'js/cage.js', 'js/check.js', 'js/covers.js', 'js/crew.js', 'js/detector.js', 'js/device.js', 'js/doubts.js',
+  'js/editor.js', 'js/eyes.js', 'js/favourites.js', 'js/ghostlooks.js', 'js/glass.js', 'js/helper.js', 'js/join.js',
+  'js/left.js', 'js/links.js', 'js/lite.js', 'js/long.js', 'js/looks.js', 'js/marks.js', 'js/men.js', 'js/motion.js',
+  'js/niches.js', 'js/outline.js', 'js/pages.js', 'js/pmv.js', 'js/post.js', 'js/posting.js', 'js/presets.js',
+  'js/scan.js', 'js/settings.js', 'js/shots.js', 'js/steady.js', 'js/timings.js', 'js/worker.js',
+  'icons/mosaic-logo.png', 'icons/logo-192.png', 'lib/quicksand/quicksand-latin-wght-normal.woff2',
+  'lib/mediabunny/mediabunny.min.mjs',
+];
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(FILES).then((cache) => Promise.all(SMALL.map((f) => cache.add(new Request(f, { cache: 'no-cache' })).catch(() => {})))));
+});
 self.addEventListener('activate', (e) => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k !== FILES && k !== SHARED) await caches.delete(k);
   await clients.claim();

@@ -18,6 +18,7 @@ export function tidy(old) {
   for (const k of Object.keys(DEFAULTS)) if (typeof old?.[k] === typeof DEFAULTS[k] && k !== 'parts' && k !== 'show') s[k] = old[k];
   if (s.style === 'ghost') s.style = 'glass'; // its name until 1.25
   if (!STYLES[s.style]) s.style = DEFAULTS.style;
+  if (!/^#[\da-f]{6}$/i.test(s.colour)) s.colour = DEFAULTS.colour;
   for (const [k, { min, max }] of Object.entries(DIALS)) s[k] = Math.max(min, Math.min(max, s[k]));
   for (const k of ['parts', 'show']) for (const id of Object.keys(DEFAULTS[k])) s[k][id] = !!(old?.[k]?.[id] ?? DEFAULTS[k][id]);
   return s;
@@ -156,6 +157,9 @@ for (const p of PARTS) {
   box.onchange = () => { mine().parts[p.id] = box.checked; save(); };
   $(p.clothed ? 'parts-clothed' : 'parts').append(el('label', { className: 'row' }, el('span', { textContent: p.name }), box));
 }
+$('parts').addEventListener('click', (e) => {
+  if (e.target.closest('label')?.querySelector('input:disabled')) say('Turn off Never cover men first, at the top.');
+});
 for (const id of Object.keys(DEFAULTS.show)) {
   const box = el('input', { type: 'checkbox', id: `show-${id}` });
   box.onchange = () => { mine().show[id] = box.checked; save(); };

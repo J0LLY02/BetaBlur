@@ -82,7 +82,7 @@ export function startScan({ file, eyes, open, detect, together = 1, from = 0, qu
       await Promise.all(busy);
       if (wrong) throw wrong;
       check();
-      if (!scan.count) throw Object.assign(new Error('No pictures could be read from this clip. It may be damaged.'), { friendly: true });
+      if (!scan.count) throw Object.assign(new Error('No pictures could be read from this clip, so it may be damaged. Download it again, or pick another one.'), { friendly: true });
       scan.done = true;
       wake();
       return scan;

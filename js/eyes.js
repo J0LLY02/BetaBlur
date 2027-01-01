@@ -43,13 +43,36 @@ export function overlap(a, b) {
 /**
  * How likely a face found in a head's `box` is the right way up. Looking down, a chin and neck can
  * pass for a face the other way up, with a better score. But that face is too big for the head, and
- * its eyes are at the edge of it or outside.
+ * its eyes are at the edge of it or outside. Hair over the eyes or a low camera can make it a tie, so `down` says which
+ * way her body is from her head, and how much to go by it: from bodyWay.
  */
-export function fits(f, box) {
+export function fits(f, box, down = [0, 0]) {
   const head = Math.min(box.w, box.h);
   const [a, b] = f.eyes;
   const off = Math.hypot((a[0] + b[0]) / 2 - box.x - box.w / 2, (a[1] + b[1]) / 2 - box.y - box.h / 2) / head;
-  return f.s - 0.5 * Math.max(0, f.size / head - 1.15) - 0.5 * Math.max(0, off - 0.4);
+  let way = 0;
+  if (f.nose) {
+    const [x, y] = [f.nose[0] - (a[0] + b[0]) / 2, f.nose[1] - (a[1] + b[1]) / 2];
+    way = (x * down[0] + y * down[1]) / (Math.hypot(x, y) || 1);
+  }
+  return f.s - 0.5 * Math.max(0, f.size / head - 1.15) - 0.5 * Math.max(0, off - 0.4) + way;
+}
+
+/** Which way the body is from a `face`, going by the `parts` seen: for `fits`. With none nearby, people are more often the right way up. All in pixels. */
+export function bodyWay(face, parts) {
+  const size = Math.max(face.w, face.h);
+  let x = 0;
+  let y = 0;
+  for (const p of parts) {
+    const u = p.x + p.w / 2 - face.x - face.w / 2;
+    const v = p.y + p.h / 2 - face.y - face.h / 2;
+    const far = Math.hypot(u, v);
+    if (far < size * 0.5 || far > size * 6) continue;
+    x += (u / far) * p.s * (size / far); // the nearest count most: there may be someone else
+    y += (v / far) * p.s * (size / far);
+  }
+  const all = Math.hypot(x, y);
+  return all > 0.1 ? [(x / all) * 0.12, (y / all) * 0.12] : [0, 0.04];
 }
 
 /**
@@ -129,26 +152,26 @@ export async function createEyeFinder(ort, model) {
   const main = (faces, N) => faces.map((f) => ({ f, v: f.s - 0.6 * Math.hypot(f.mid[0] / N - 0.5, f.mid[1] / N - 0.5) }))
     .sort((a, b) => b.v - a.v)[0]?.f;
 
-  async function eyesIn(box) {
+  async function eyesIn(box, down) {
     const cx = box.x + box.w / 2;
     const cy = box.y + box.h / 2;
     const side = Math.max(box.w, box.h) * 1.5;
     let best = null;
     for (let i = 0; i < 8; i++) {
       const f = main(await look(SEARCH, cx, cy, side, (i * Math.PI) / 4, 0.3), SEARCH);
-      if (f && (!best || fits(f, box) > fits(best, box))) best = f;
+      if (f && (!best || fits(f, box, down) > fits(best, box, down))) best = f;
     }
     if (!best) return null;
     const [a, b] = best.eyes;
     const again = main(await look(MEASURE, cx, cy, side, Math.atan2(b[1] - a[1], b[0] - a[0]), 0.3), MEASURE);
-    return again && fits(again, box) >= fits(best, box) - 0.1 ? again : best;
+    return again && fits(again, box, down) >= fits(best, box, down) - 0.1 ? again : best;
   }
 
   /**
-   * `faces` are the main detector's face boxes, as fractions of the picture.
+   * `faces` are the main detector's face boxes, as fractions of the picture, and `parts` what it saw of bodies.
    * Returns eye bars as fractions, each with a score.
    */
-  return async (sample, faces) => {
+  return async (sample, faces, parts = []) => {
     const long = Math.max(sample.displayWidth, sample.displayHeight);
     const W = (sample.displayWidth / long) * LONG;
     const H = (sample.displayHeight / long) * LONG;
@@ -163,9 +186,10 @@ export async function createEyeFinder(ort, model) {
       if (todo.every((t) => overlap(t, b) < 0.4)) todo.push(b);
     }
     todo.sort((a, b) => b.s - a.s);
+    const body = parts.map((p) => ({ s: p.s, x: p.x * W, y: p.y * H, w: p.w * W, h: p.h * H }));
     const out = [];
     for (const f of todo.slice(0, 8)) {
-      const hit = await eyesIn(f);
+      const hit = await eyesIn(f, bodyWay(f, body));
       // Soft toys and patterns can look a bit like a face. Unless the main
       // detector is fairly sure, it must clearly have eyes to count.
       // Less sure than that is enough to keep a cover going, not to start one.

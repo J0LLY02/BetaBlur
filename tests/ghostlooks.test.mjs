@@ -30,3 +30,24 @@ test('the earliest frame waiting goes first', async () => {
   await Promise.all([pool.look('a', 1), pool.look('d', 9), pool.look('c', 5), pool.look('b', 2)]);
   assert.deepEqual(order, ['a', 'b', 'c', 'd']);
 });
+test('waits until somebody has nothing to do, so few pictures are held at once', async () => {
+  const pool = createPool();
+  pool.add('one', async (n) => { await wait(5); return n; });
+  pool.add('two', async (n) => { await wait(5); return n; });
+  let held = 0;
+  let most = 0;
+  const all = [];
+  for (let i = 0; i < 9; i++) {
+    await pool.free();
+    most = Math.max(most, ++held);
+    all.push(pool.look(i).finally(() => { held--; }));
+  }
+  assert.deepEqual(await Promise.all(all), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(most, 2);
+});
+test('nobody waits for helpers that are all gone', async () => {
+  const pool = createPool();
+  pool.add('one', async () => { throw new Error('gone'); });
+  pool.look(1).catch(() => {});
+  assert.equal(await Promise.race([pool.free().then(() => 'told'), wait(200).then(() => 'hung')]), 'told');
+});

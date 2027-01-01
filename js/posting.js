@@ -10,7 +10,8 @@ const SITE = 'https://www.redgifs.com';
 const KEY = 'clip-cover-posts';
 const state = { user: '', verified: false, audience: 's', posts: [] };
 try { Object.assign(state, JSON.parse(localStorage.getItem(KEY))); } catch { /* first visit, or storage is off */ }
-if (!Array.isArray(state.posts)) state.posts = [];
+state.posts = (Array.isArray(state.posts) ? state.posts : []).filter((p) => p && typeof p.id === 'string' && Array.isArray(p.tags) && Array.isArray(p.niches)); // one damaged entry must not stop the app from opening
+if (typeof state.user !== 'string') state.user = '';
 if (!AUDIENCES[state.audience]) state.audience = 's';
 const links = new Map(); // clip -> its button under the video
 function save() {

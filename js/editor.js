@@ -8,6 +8,7 @@ let tool = 'draw';
 let mode = 'cover';
 let brushes = null;
 let app = null;
+let drag = null; // { id, at, box }: a finger on the picture
 const video = $('edit-video');
 const overlay = $('overlay');
 const preview = $('preview').getContext('2d');
@@ -36,6 +37,7 @@ export function openEditor(clip, using) {
 const plain = (list) => JSON.stringify(list, (k, v) => (k === 'mask' || k === 'path' || k === 'points' ? undefined : v));
 /** Covers that were not used yet are kept for next time. */
 function closeEditor() {
+  drag = null;
   edit.clip.draft = plain(edit.marks) === plain(edit.clip.manual) ? null : edit.marks;
   video.pause();
   video.removeAttribute('src');
@@ -137,7 +139,7 @@ video.addEventListener('play', () => {
   const each = () => { if (edit && !video.paused) { paintPreview(); video.requestVideoFrameCallback(each); } };
   video.requestVideoFrameCallback?.(each);
 });
-$('edit-play').onclick = () => (video.paused ? video.play() : video.pause());
+$('edit-play').onclick = () => (video.paused ? video.play().catch(() => {}) : video.pause());
 $('edit-seek').oninput = () => { video.pause(); video.currentTime = ($('edit-seek').value / 1000) * length(); drawEditor(); };
 $('edit-cancel').onclick = closeEditor;
 $('editor').addEventListener('cancel', (e) => { e.preventDefault(); closeEditor(); });
@@ -226,7 +228,6 @@ async function followPicked(here, mark) {
   if (edit === here) drawEditor();
 }
 
-let drag = null;
 const spot = (e) => {
   const r = overlay.getBoundingClientRect();
   return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
@@ -240,7 +241,7 @@ overlay.onpointerdown = (e) => {
   overlay.setPointerCapture(e.pointerId);
 };
 overlay.onpointermove = (e) => {
-  if (drag?.id !== e.pointerId || tool === 'tap') return;
+  if (!edit || drag?.id !== e.pointerId || tool === 'tap') return;
   const p = spot(e);
   if (tool === 'draw') {
     const last = edit.stroke.at(-1);

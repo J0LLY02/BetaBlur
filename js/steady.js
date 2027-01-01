@@ -1,7 +1,7 @@
 // For Glass: puts right what the outline model gets wrong for a moment, going by the looks around it.
 // A bikini top must not turn to glass for a blink, and skin in deep shade is still skin.
 import { LABELS } from './covers.js';
-import { spread } from './outline.js';
+import { histogram, pieces, spread } from './outline.js';
 
 const N = 256; // side of a look
 const G = 16; // side of the small copy of a piece of clothing
@@ -142,10 +142,58 @@ export function otherColour(px, skin, dets) {
   }
 }
 
+const FACES = ['FACE_FEMALE', 'FACE_MALE'].map((name) => LABELS.indexOf(name));
+/** A face printed on a top is half taken for a real one. Where she is clearly dressed and no face is seen, faint ones do not count. */
+export function printedFaces(skin, dets) {
+  const over = (o, d) => Math.min(o.x + o.w, d.x + d.w) > Math.max(o.x, d.x) && Math.min(o.y + o.h, d.y + d.h) > Math.max(o.y, d.y);
+  for (const [clothed, bare] of KINDS) {
+    for (const d of dets) {
+      if (d.c !== clothed || d.s < 0.4 || dets.some((o) => (o.c === bare && o.s * 1.3 > d.s || FACES.includes(o.c) && o.s >= 0.15) && over(o, d))) continue;
+      for (let y = cell(d.y); y <= cell(d.y + d.h); y++) for (let i = y * N + cell(d.x), end = y * N + cell(d.x + d.w); i <= end; i++) if ((skin[i] & 15) < 10) skin[i] &= 240;
+    }
+  }
+}
+
 const cell = (v) => Math.max(0, Math.min(N - 1, Math.floor(v * N)));
 
-/** What `steady` needs to remember of one look: shaded skin, and her clothes. */
-export function note(px, person, head, skin, dets) {
+const BINS = 12; // as in outline.js
+/** Which of the 12 x 12 x 12 kinds of colour a spot has. */
+const kindOf = (px, i) => (((px[i * 4] * BINS) >> 8) * BINS + ((px[i * 4 + 1] * BINS) >> 8)) * BINS + ((px[i * 4 + 2] * BINS) >> 8);
+const SOME = Uint16Array.from({ length: (N * N) / 4 }, (_, k) => Math.floor(k / (N / 2)) * 2 * N + (k % (N / 2)) * 2); // every fourth spot is enough to know her colours
+/** Keeps the colours of her plain skin (`worn.hers`), and of each piece of clothing, with what cannot be skin in any light marked. */
+function noteColours(px, person, head, skin, worn) {
+  if (!worn.length) return;
+  const on = new Uint8Array(N * N);
+  for (const b of worn) for (let y = cell(b.y); y <= cell(b.y + b.h); y++) on.fill(1, y * N + cell(b.x), y * N + cell(b.x + b.w) + 1);
+  const plain = (i) => !on[i] && Math.max(skin[i] >> 4, skin[i] & 15) >= 13;
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let i = 0; i < N * N; i += 3) if (plain(i)) { for (let k = 0; k < 3; k++) sum[k] += px[i * 4 + k]; n++; }
+  if (n < 200) return;
+  const [r, g, b] = sum.map((v) => v / n + 5);
+  worn.hers = histogram(SOME.map((i) => kindOf(px, i)), (k) => (plain(SOME[k]) ? 1 : 0));
+  for (const box of worn) {
+    box.x0 = cell(box.x);
+    box.y0 = cell(box.y);
+    box.wide = cell(box.x + box.w) - box.x0 + 1;
+    box.high = cell(box.y + box.h) - box.y0 + 1;
+    box.kinds = new Uint16Array(box.wide * box.high);
+    box.other = new Uint8Array(box.wide * box.high); // 1: someone's, and not skin, going by the colour
+    for (let j = 0; j < box.kinds.length; j++) {
+      const i = (box.y0 + Math.floor(j / box.wide)) * N + box.x0 + (j % box.wide);
+      box.kinds[j] = kindOf(px, i);
+      if (person[i] < 0.8 || head[i] > 0.15) continue;
+      const red = (px[i * 4] + 5) / r;
+      const green = (px[i * 4 + 1] + 5) / g;
+      const blue = (px[i * 4 + 2] + 5) / b;
+      const light = red * 0.3 + green * 0.59 + blue * 0.11;
+      if (light < 0.3 || Math.max(green, blue * 0.92) > red * 1.15) box.other[j] = 1;
+    }
+  }
+}
+
+/** What `steady` needs to remember of one look: shaded skin, and her clothes. `before`: the picture of the look before it. */
+export function note(px, person, head, skin, dets, before = null) {
   const like = skinColoured(px, skin);
   const wide = like && spread(like, N, N, 5);
   const shade = [];
@@ -170,9 +218,25 @@ export function note(px, person, head, skin, dets) {
       worn.push(b);
     }
   });
-  const lost = []; // has her colour, but no one was seen there
-  if (like) for (let i = 0; i < N * N; i++) if (like[i] && wide[i] > 0.5 && skin[i] >> 4 < 7) lost.push(i);
-  return { shade: Uint16Array.from(shade), lost: Uint16Array.from(lost), worn };
+  noteColours(px, person, head, skin, worn);
+  const lost = []; // has her colour, but was not seen as skin. Not her hair: brown has the colour of skin in shade
+  const beside = []; // the same, where no one was seen: her, or the room
+  if (like) {
+    const kinds = SOME.map((i) => kindOf(px, i));
+    const hers = histogram(kinds, (k) => (Math.max(skin[SOME[k]] >> 4, skin[SOME[k]] & 15) >= 13 ? 1 : 0));
+    const room = histogram(kinds, (k) => (person[SOME[k]] < 0.2 ? 1 : 0));
+    const her = new Float32Array(N * N);
+    for (let i = 0; i < N * N; i++) if (person[i] > 0.5 || skin[i] >> 4 > 8) her[i] = 1;
+    const round = spread(her, N, N, 10); // hemmed in by her: hers too
+    for (let i = 0; i < N * N; i++) {
+      if (!like[i] || wide[i] <= 0.5 || skin[i] >> 4 > 6 || head[i] >= 0.3) continue;
+      const kind = kindOf(px, i);
+      (person[i] > 0.5 || round[i] > 0.3 || hers[kind] > room[kind] ? lost : beside).push(i);
+    }
+  }
+  const moved = new Uint8Array((N * N) / 8); // where something else is now than in the look before
+  if (before) for (let i = 0; i < N * N; i++) if (Math.abs(px[i * 4] - before[i * 4]) + Math.abs(px[i * 4 + 1] - before[i * 4 + 1]) + Math.abs(px[i * 4 + 2] - before[i * 4 + 2]) > 36) moved[i >> 3] |= 1 << (i & 7);
+  return { moved, shade: Uint16Array.from(shade), lost: Uint16Array.from(lost), beside: Uint16Array.from(beside), worn, hers: worn.length ? worn.hers : null };
 }
 
 /** Skin taken for clothes is marked as skin, unless it is there most of the clip: then she wears something of that colour. */
@@ -184,15 +248,30 @@ function addShade(bodies) {
   }
 }
 
-/** A leg can go missing for a look or two. Where there was skin just before and just after, and its colour is still there, it is put back. */
+/**
+ * A leg can go missing for a look or two. Where there was skin just before and just after, and its colour is still there, it
+ * is put back. Where no one at all is seen, only if it has looked the same all the while. Otherwise she moved, and the room
+ * beside her happens to have the colour.
+ */
 function fillGaps(bodies) {
   const change = bodies.map((look, i) => {
     const near = [-1, 1].map((step) => {
       const list = [];
-      for (let j = i + step; bodies[j] && Math.abs(bodies[j].t - look.t) <= GAP && !(step < 0 ? bodies[j + 1] : bodies[j]).cut; j += step) list.push(bodies[j].skin);
+      for (let j = i + step; bodies[j] && Math.abs(bodies[j].t - look.t) <= GAP && !(step < 0 ? bodies[j + 1] : bodies[j]).cut; j += step) list.push(j);
       return list;
     });
-    return look.seen.lost.filter((at) => near.every((list) => list.some((skin) => skin[at] >> 4 > 8)));
+    const was = (j, at) => bodies[j].skin[at] >> 4 > 8;
+    const moved = (j, at) => bodies[j].seen.moved[at >> 3] >> (at & 7) & 1;
+    return [
+      ...look.seen.lost.filter((at) => near.every((list) => list.some((j) => was(j, at)))),
+      ...look.seen.beside.filter((at) => near.every((list) => {
+        for (const j of list) { // nearest first
+          if (moved(j < i ? j + 1 : j, at)) return false;
+          if (was(j, at)) return true;
+        }
+        return false;
+      })),
+    ];
   });
   bodies.forEach((look, i) => { for (const at of change[i]) markSkin(look, at); });
 }
@@ -250,12 +329,80 @@ function keepClothes(bodies) {
   }
 }
 
+const AROUND = 1.5; // seconds either side that tell the colours of her clothes
+const PIECE = 0.06; // a piece of clothing has such colours on at least this much of its box
+/**
+ * A hand in front, or a print with a face on it, makes the outline take clothes for skin in some looks and not in others.
+ * So the colours of what she wears are learnt from the looks around, and what has them is left alone in all of them: marked
+ * in `look.worn`. Only on a piece that is clearly clothing, and only colours that bare skin does not have in any light.
+ */
+function rememberClothes(bodies) {
+  const shots = [];
+  bodies.forEach((look, i) => shots.push(i ? shots[i - 1] + (look.cut ? 1 : 0) : 0));
+  const marks = [];
+  for (let kind = 0; kind < KINDS.length; kind++) {
+    // The colours of each piece that the outline agrees is clothing.
+    const bits = bodies.map(({ seen, skin }) => seen.worn.filter((b) => b.kind === kind && b.kinds && b.clothed >= 0.4 && b.clothed >= b.bare * 1.3).map((b) => {
+      const colours = [];
+      for (let j = 0; j < b.kinds.length; j++) if (b.other[j] && skin[(b.y0 + Math.floor(j / b.wide)) * N + b.x0 + (j % b.wide)] >> 4 < 3) colours.push(b.kinds[j]);
+      return { b, colours, share: colours.length / b.kinds.length };
+    }));
+    bodies.forEach((look, i) => {
+      if (!bits[i].length) return;
+      const near = [];
+      let bare = 0;
+      for (const step of [-1, 1]) {
+        for (let j = step < 0 ? i : i + 1; bodies[j] && shots[j] === shots[i] && Math.abs(bodies[j].t - look.t) <= AROUND; j += step) {
+          near.push(j);
+          if (bodies[j].seen.worn.some((b) => b.kind === kind && b.bare >= 0.3 && b.bare > b.clothed * 0.77)) bare++;
+        }
+      }
+      const around = near.flatMap((j) => bits[j]);
+      const shares = around.map((p) => p.share).sort((a, b) => a - b);
+      if (around.length < 6 || shares[Math.floor(shares.length * 0.7)] < PIECE || bare > near.length * 0.1) return; // the outline may miss it in most of them
+      const all = new Uint16Array(around.reduce((s, p) => s + p.colours.length, 0));
+      let at = 0;
+      for (const p of around) { all.set(p.colours, at); at += p.colours.length; }
+      const clothes = histogram(all, () => 1);
+      const hers = new Float32Array(BINS ** 3);
+      let n = 0;
+      for (const j of near) if (bodies[j].seen.hers) { n++; for (let k = 0; k < hers.length; k++) hers[k] += bodies[j].seen.hers[k]; }
+      for (const { b } of bits[i]) {
+        const is = Float32Array.from(b.kinds, (k, j) => (b.other[j] && clothes[k] > 4e-4 && clothes[k] > 3 * (hers[k] / n) ? 1 : 0));
+        marks.push({ look, b, is: whole(is, b.wide, b.high) });
+      }
+    });
+  }
+  for (const { look, b, is } of marks) {
+    look.worn ??= new Uint8Array((N * N) / 8);
+    for (let j = 0; j < is.length; j++) {
+      if (!is[j]) continue;
+      const i = (b.y0 + Math.floor(j / b.wide)) * N + b.x0 + (j % b.wide);
+      look.worn[i >> 3] |= 1 << (i & 7);
+      look.skin[i] &= 15;
+    }
+  }
+}
+/** Drops specks, and fills small holes all the way round: part of a print may have the colour of skin. */
+function whole(is, w, h) {
+  const least = is.length * 0.01;
+  const big = pieces(is, w, 0.5);
+  const out = Float32Array.from(is, (v, i) => (v && big.sizes[big.mark[i]] >= least ? 1 : 0));
+  const gaps = pieces(out.map((v) => 1 - v), w, 0.5);
+  const open = new Set();
+  for (let x = 0; x < w; x++) { open.add(gaps.mark[x]); open.add(gaps.mark[(h - 1) * w + x]); }
+  for (let y = 0; y < h; y++) { open.add(gaps.mark[y * w]); open.add(gaps.mark[y * w + w - 1]); }
+  for (let i = 0; i < out.length; i++) if (!out[i] && !open.has(gaps.mark[i]) && gaps.sizes[gaps.mark[i]] < out.length * 0.06) out[i] = 1;
+  return out;
+}
+
 /** Puts the looks of a clip right, in place. */
 export function steady(bodies) {
   if (!bodies.length) return bodies;
   fillGaps(bodies);
   addShade(bodies);
   keepClothes(bodies);
+  rememberClothes(bodies);
   for (const b of bodies) delete b.seen;
   return bodies;
 }

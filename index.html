@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: https:; frame-src https://www.ripredgifs.com https://ripredgifs.com; worker-src 'self' blob:; form-action 'self'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob: https:; frame-src https://www.ripredgifs.com https://ripredgifs.com; worker-src 'self' blob:; form-action 'self'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1d1726">
@@ -33,7 +33,7 @@
 </head>
 <body>
 <div id="progress" hidden>
-  <div class="track"><div id="fill"></div></div>
+  <div class="track" id="track" role="progressbar" aria-label="How far along it is"><div id="fill"></div></div>
   <p><span id="stage"></span><span id="percent"></span></p>
   <p id="left" class="hint"></p>
 </div>
@@ -417,7 +417,7 @@
 </section>
 
 <section data-page="reverse" data-clip data-title="Reverse" data-up="settings" hidden>
-  <div class="rows"><label class="row"><span>Cover everything else</span><input id="reverse" type="checkbox"></label></div>
+  <div class="rows"><label class="row"><span>Cover all but what I pick</span><input id="reverse" type="checkbox"></label></div>
   <p class="hint">Covers the whole picture and only shows the parts you pick.</p>
   <div id="shows"><p>Show only</p><div id="show-list" class="rows"></div></div>
 </section>
@@ -448,7 +448,7 @@
 
 <section data-page="background" data-title="In the background" data-up="settings" hidden>
   <div class="rows"><label class="row"><span>Keep working in the background</span><input id="background" type="checkbox"></label></div>
-  <p class="hint">Plays a sound too quiet to hear, so Android doesn't pause the page. This stops music in other apps while it works.</p>
+  <p class="hint">Plays a sound too quiet to hear, so Chrome doesn't pause the page. On a phone, this stops music in other apps while it works.</p>
 </section>
 
 <p id="says" role="status"></p>

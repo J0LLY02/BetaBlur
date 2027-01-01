@@ -167,6 +167,8 @@ export async function makeLong(file, settings, using, report) {
       } catch (e) {
         await output?.cancel().catch(() => {});
         throw e;
+      } finally {
+        brushes.glass?.end(); // each part has its own, and the graphics chip only has room for so many
       }
       // Only a finished part gets a name.
       await temp.move(`${n}-${covered}-${count}-${Math.round((start - first) * 1e6)}-${careful ? 1 : 0}.mp4`);

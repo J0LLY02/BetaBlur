@@ -1,6 +1,6 @@
 // Whole-body styles: finds everyone in the picture and tells him from her. Two models: one knows heads from bodies,
 // the other draws better outlines. Together they flicker far less.
-import { histogram, spread } from './outline.js';
+import { histogram, pieces, spread } from './outline.js';
 import { LABELS } from './covers.js';
 import { crewSize } from './crew.js';
 import { download, getOrt, mainChipModel, onnxModel, pace } from './lite.js';
@@ -10,30 +10,9 @@ const SIDE = 512;
 const BODY = new URL('../models/body-outline', import.meta.url).href;
 const TOUCH = new URL('../models/touch-outline', import.meta.url).href;
 export const LONG = 256; // long side of a stored outline
+const SHAPES = [[1, N, N, 3], [1, SIDE, SIDE, 4]]; // what each model takes
 const PLATE = 640; // long side of the still picture of the room
 
-/** Joined-up pieces of p above `floor`: the piece each spot is in (0: none), and how big each is. */
-function pieces(p, w, floor) {
-  const mark = new Int32Array(p.length);
-  const sizes = [0];
-  for (let i = 0; i < p.length; i++) {
-    if (mark[i] || p[i] <= floor) continue;
-    const id = sizes.length;
-    const todo = [i];
-    mark[i] = id;
-    let size = 0;
-    while (todo.length) {
-      const k = todo.pop();
-      size++;
-      const x = k % w;
-      for (const j of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w]) {
-        if (j >= 0 && j < p.length && !mark[j] && p[j] > floor) { mark[j] = id; todo.push(j); }
-      }
-    }
-    sizes.push(size);
-  }
-  return { mark, sizes };
-}
 /** Sets the small pieces of p above `floor` to 0. */
 export function dropScraps(p, w, h, floor = 0.4, share = 0.05) {
   const { mark, sizes } = pieces(p, w, floor);
@@ -159,7 +138,7 @@ export async function createGpuReader() {
 /** Whether two answers for the same picture are the same, give or take. */
 export function sameLook(a, b) {
   let off = 0;
-  for (let i = 0; i < N * N; i += 3) if (!(Math.abs(a.person[i] - b.person[i]) < 0.3) || Math.abs((a.skin[i] >> 4) - (b.skin[i] >> 4)) > 5) off++;
+  for (let i = 0; i < N * N; i += 3) if (!(Math.abs(a.person[i] - b.person[i]) < 0.3) || a.skin && Math.abs((a.skin[i] >> 4) - (b.skin[i] >> 4)) > 5) off++;
   return off < (N * N) / 3 / 50;
 }
 
@@ -173,23 +152,22 @@ export async function createBodyFinder(gpu, report = () => {}) {
   report(0.5);
   let fast = null;
   const checked = [false, false];
-  const shapes = [[1, N, N, 3], [1, SIDE, SIDE, 4]];
   if (gpu) {
     try {
       const ort = await getOrt('webgpu');
       fast = [await gpuBody(), null];
       const blank = new Float32Array(N * N * 3);
-      const one = await pace(() => fast[0](blank, shapes[0]));
-      const main = await pace(() => slow[0](blank, shapes[0]));
+      const one = await pace(() => fast[0](blank, SHAPES[0]));
+      const main = await pace(() => slow[0](blank, SHAPES[0]));
       if (one < main / Math.max(1, crewSize() * 0.7)) fast[1] = async (...a) => { fast[1] = await onnxModel(ort, await download(`${TOUCH}.onnx`), 'webgpu'); return fast[1](...a); };
       else { fast[0].end(); fast = null; }
     } catch { fast = null; } // this chip cannot run them
   }
   const run = async (which, input) => {
-    const surely = async () => (slow[which] ??= await mainChipModel(TOUCH))(input, shapes[which]);
+    const surely = async () => (slow[which] ??= await mainChipModel(TOUCH))(input, SHAPES[which]);
     if (!fast) return surely();
     try {
-      const a = await fast[which](input, shapes[which]);
+      const a = await fast[which](input, SHAPES[which]);
       if (!checked[which]) {
         const b = await surely();
         let off = 0;
@@ -204,6 +182,40 @@ export async function createBodyFinder(gpu, report = () => {}) {
     }
   };
   report(1);
+  return {
+    get kind() { return fast ? 'webgpu' : 'wasm'; },
+    /** For Glass: see createReader. Skips the second model, which is only needed for people as a whole. */
+    read: createReader((input) => run(0, input)),
+    infer: createInfer(run),
+  };
+}
+
+/** For Solid: both models on the graphics chip, as one of several that look. Gives `infer(sample)`, as below. Fails if the chip cannot do 16-bit numbers. */
+export async function createGpuFinder() {
+  const ort = await getOrt('webgpu');
+  if (!(await navigator.gpu.requestAdapter())?.features.has('shader-f16')) throw new Error('No 16-bit numbers');
+  const models = [await gpuBody(), await onnxModel(ort, await download(`${TOUCH}.onnx`), 'webgpu')];
+  await models[1](new Float32Array(SIDE * SIDE * 4), SHAPES[1]); // the first go is slow, and shows whether it works
+  return createInfer((which, input) => models[which](input, SHAPES[which]));
+}
+
+/** Points well inside people, spread out. */
+function insides(person) {
+  const deep = Float32Array.from(person, (v) => (v > 0.7 ? 1 : 0));
+  const out = [];
+  for (const r of [16, 8, 4]) {
+    const d = spread(deep, N, N, r);
+    for (let y = r; y < N - r && out.length < 7; y += 4) {
+      for (let x = r; x < N - r && out.length < 7; x += 4) {
+        if (d[y * N + x] > 0.97 && out.every(([u, v]) => Math.hypot(u - x, v - y) > r * 3)) out.push([x, y]);
+      }
+    }
+  }
+  return out;
+}
+
+/** `run(which, input)` runs one of the two models. Gives `infer(sample)`: where people and heads are in one frame, 0..1, and the small picture used. */
+function createInfer(run) {
   const canvas = (s) => {
     const c = new OffscreenCanvas(s, s).getContext('2d', { willReadFrequently: true, alpha: false });
     c.imageSmoothingQuality = 'medium';
@@ -212,56 +224,32 @@ export async function createBodyFinder(gpu, report = () => {}) {
   const a = canvas(N);
   const b = canvas(SIDE);
   const tap = new Float32Array(SIDE * SIDE * 4);
-
   const read = createReader((input) => run(0, input));
-
-  /** Points well inside people, spread out. */
-  const insides = (person) => {
-    let deep = Float32Array.from(person, (v) => (v > 0.7 ? 1 : 0));
-    const out = [];
-    const levels = [16, 8, 4].map((r) => [r, spread(deep, N, N, r)]);
-    for (const [r, d] of levels) {
-      for (let y = r; y < N - r && out.length < 7; y += 4) {
-        for (let x = r; x < N - r && out.length < 7; x += 4) {
-          if (d[y * N + x] > 0.97 && out.every(([u, v]) => Math.hypot(u - x, v - y) > r * 3)) out.push([x, y]);
-        }
+  return async (sample) => {
+    sample.draw(a, 0, 0, N, N);
+    const px = a.getImageData(0, 0, N, N).data;
+    const { person, head } = await read(px, false);
+    const points = insides(person);
+    if (points.length) {
+      sample.draw(b, 0, 0, SIDE, SIDE);
+      const big = b.getImageData(0, 0, SIDE, SIDE).data;
+      for (let i = 0; i < SIDE * SIDE; i++) { for (let j = 0; j < 3; j++) tap[i * 4 + j] = big[i * 4 + j] / 255; tap[i * 4 + 3] = 0; }
+      for (const [x, y] of points) {
+        for (let v = -8; v <= 8; v++) for (let u = -8; u <= 8; u++) if (u * u + v * v <= 64) tap[((2 * y + v) * SIDE + 2 * x + u) * 4 + 3] = 1;
       }
+      const t = await run(1, tap);
+      let both = 0;
+      let either = 0;
+      for (let i = 0; i < N * N; i++) {
+        const v = t[(Math.floor(i / N) * SIDE + (i % N)) * 2];
+        if (v > 0.5 && person[i] > 0.5) both++;
+        if (v > 0.5 || person[i] > 0.5) either++;
+      }
+      const lead = both > either * 0.6 ? 0.65 : 0; // only trust it when the two roughly agree
+      for (let i = 0; i < N * N; i++) person[i] = person[i] * (1 - lead) + t[(Math.floor(i / N) * SIDE + (i % N)) * 2] * lead;
     }
-    deep = null;
-    return out;
-  };
-
-  return {
-    get kind() { return fast ? 'webgpu' : 'wasm'; },
-    /** For Glass: see createReader. Skips the second model, which is only needed for people as a whole. */
-    read,
-    /** Where people and heads are in one frame, 0..1, and the small picture used. */
-    async infer(sample) {
-      sample.draw(a, 0, 0, N, N);
-      const px = a.getImageData(0, 0, N, N).data;
-      const { person, head } = await read(px, false);
-      const points = insides(person);
-      if (points.length) {
-        sample.draw(b, 0, 0, SIDE, SIDE);
-        const big = b.getImageData(0, 0, SIDE, SIDE).data;
-        for (let i = 0; i < SIDE * SIDE; i++) { for (let j = 0; j < 3; j++) tap[i * 4 + j] = big[i * 4 + j] / 255; tap[i * 4 + 3] = 0; }
-        for (const [x, y] of points) {
-          for (let v = -8; v <= 8; v++) for (let u = -8; u <= 8; u++) if (u * u + v * v <= 64) tap[((2 * y + v) * SIDE + 2 * x + u) * 4 + 3] = 1;
-        }
-        const t = await run(1, tap);
-        let both = 0;
-        let either = 0;
-        for (let i = 0; i < N * N; i++) {
-          const v = t[(Math.floor(i / N) * SIDE + (i % N)) * 2];
-          if (v > 0.5 && person[i] > 0.5) both++;
-          if (v > 0.5 || person[i] > 0.5) either++;
-        }
-        const lead = both > either * 0.6 ? 0.65 : 0; // only trust it when the two roughly agree
-        for (let i = 0; i < N * N; i++) person[i] = person[i] * (1 - lead) + t[(Math.floor(i / N) * SIDE + (i % N)) * 2] * lead;
-      }
-      dropScraps(person, N, N);
-      return { px, person, head };
-    },
+    dropScraps(person, N, N);
+    return { px, person, head };
   };
 }
 
@@ -383,6 +371,7 @@ export function sureOf(a, half, b) {
   return half;
 }
 const BY_COLOUR = 28; // for glass.js: hide what is skin-coloured here, but not the room
+const WORN = 150; // for glass.js: not hers by its colour, as a print may have that of her skin
 const IN_BOX = 40; // the same in a box round a part: even if the room is that colour too
 /**
  * Where to put glass at time t, for glass.js: N x N sets of [skin, must hide,
@@ -434,6 +423,18 @@ export function glassAt(bodies, t, { head: keepHead, men, boxes, side = null }) 
       const face = (a & 15) * w0 + (b & 15) * w1 + (c & 15) * w2 + (d & 15) * w3;
       out[j] = Math.min(255, ((keepHead ? v : v + face) / total) * 255);
       out[j + 2] = keepHead ? Math.min(255, (face / total) * 255) : face > total * 0.5 ? 40 : 0; // 40: a face, for glass.js
+    }
+  }
+  // What she is known to wear is left alone, whatever colour a print on it is.
+  const worn = near[0].worn && near[1].worn;
+  if (worn) {
+    for (let i = 0; i < N * N; i++) {
+      if (!(i & 7) && !(near[0].worn[i >> 3] & worn[i >> 3])) { i |= 7; continue; }
+      if (!((near[0].worn[i >> 3] & worn[i >> 3]) >> (i & 7) & 1)) continue;
+      const j = ((N - 1 - (i >> 8)) * N + (i & 255)) * 4;
+      if (out[j + 2] === 255) continue;
+      out[j] = 0;
+      out[j + 2] = WORN;
     }
   }
   // An arm that is only here in one of the two looks moves fast: round there, go by the colour of her skin.
@@ -669,15 +670,37 @@ export function backdropAt(bodies, t, side = null) {
 
 const smooth = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+const lately = new Map(); // look -> what bodyAt needs of it alone. Only the last few, as there can be a thousand
+/** How much each spot of a look is something to hide (heads count as nothing when they stay), where its heads are, and how big they are. */
+function sidesOf(body, keepHead) {
+  let known = lately.get(body);
+  if (known?.keepHead === keepHead) return known;
+  const { p, w, h } = body;
+  const part = new Uint8Array(p.length);
+  const head = new Float32Array(p.length);
+  let size = 0;
+  for (let i = 0; i < p.length; i++) {
+    const v = p[i];
+    part[i] = keepHead && (v & 15) > Math.max(1, (v >> 4) * 0.4) ? 0 : v >> 4;
+    if ((v & 15) > 7) { head[i] = 1; size++; }
+  }
+  const heads = new Uint8Array(p.length);
+  const near = spread(head, w, h, 2);
+  for (let i = 0; i < p.length; i++) if (near[i] > 0.12) heads[i] = 1;
+  known = { keepHead, part, heads, size };
+  lately.delete(body);
+  lately.set(body, known);
+  if (lately.size > 10) lately.delete(lately.keys().next().value);
+  return known;
+}
+
 /**
  * What to hide at time t, 0..1 per spot of the stored outline, or null.
  * Evens out flicker over time, but never waits: where she is now is covered.
  */
 export function bodyAt(bodies, t, { head: keepHead, men }) {
   if (!bodies?.length) return null;
-  let k = 0;
-  let hi = bodies.length - 1;
-  while (k < hi) { const m = (k + hi + 1) >> 1; if (bodies[m].t <= t + 1e-4) k = m; else hi = m - 1; }
+  const k = lookAt(bodies, t);
   const next = Math.min(bodies.length - 1, k + 1);
   const gap = Math.max(0.01, bodies[next].t - bodies[k].t || 0.1);
   const used = [];
@@ -686,47 +709,38 @@ export function bodyAt(bodies, t, { head: keepHead, men }) {
     const far = (bodies[j].t - t) / gap;
     if (Math.abs(far) > 3) continue;
     const weight = Math.exp(-far * far * 0.6);
-    used.push([bodies[j], weight]);
+    used.push({ part: sidesOf(bodies[j], keepHead).part, him: men && bodies[j].him, weight });
     total += weight;
   }
   if (!used.length) return null;
-  const { w, h } = bodies[k];
+  const { w, h, him } = bodies[k];
   const out = new Float32Array(w * h);
-  const now = [bodies[k], bodies[next]];
-  // How much a spot is something to hide: heads count as nothing when they stay.
-  const part = (v) => (keepHead && (v & 15) > Math.max(1, (v >> 4) * 0.4) ? 0 : v >> 4);
+  const sum = new Float64Array(w * h);
+  for (const { part, weight } of used) for (let i = 0; i < sum.length; i++) sum[i] += part[i] * weight;
+  const his = used.some((u) => u.him) && new Float64Array(w * h);
+  if (his) for (const u of used) if (u.him) for (let i = 0; i < his.length; i++) if (u.him[i]) his[i] += u.weight;
+  const now = sidesOf(bodies[k], keepHead);
+  const then = sidesOf(bodies[next], keepHead);
   for (let i = 0; i < out.length; i++) {
-    let p = 0;
-    let him = 0;
-    for (const [b, weight] of used) {
-      p += part(b.p[i]) * weight;
-      if (b.him?.[i]) him += weight;
-    }
-    p = Math.max(p / total, 0.72 * Math.max(part(now[0].p[i]), part(now[1].p[i]))) / 15;
-    const is = smooth(p, 0.35, 0.55);
-    const hide = men && him / total > 0.5;
-    out[i] = hide ? 0 : is;
+    const p = Math.max(sum[i] / total, 0.72 * Math.max(now.part[i], then.part[i])) / 15;
+    if (p > 0.35 && !(his && his[i] / total > 0.5)) out[i] = smooth(p, 0.35, 0.55);
   }
   dropScraps(out, w, h, 0.05, 0.02); // specks left around a head
   const wide = spread(out, w, h, 1); // grow a little
-  const heads = spread(Float32Array.from(now[0].p, (v) => ((v & 15) > 7 ? 1 : 0)), w, h, 2);
   let any = false;
   for (let i = 0; i < out.length; i++) {
-    const v = Math.max(out[i], smooth(wide[i], 0.2, 0.6));
     // Do not grow over the head or him: that would nibble at what is kept.
-    const b = now[0];
-    const kept = (keepHead && heads[i] > 0.12) || (men && b.him?.[i]);
-    out[i] = kept ? out[i] : v;
+    if (wide[i] > 0.2 && !(keepHead && now.heads[i]) && !(men && him?.[i])) out[i] = Math.max(out[i], smooth(wide[i], 0.2, 0.6));
     if (out[i] > 0.5) any = true;
   }
-  if (any) { // pinholes: far smaller than a head, so never one that is kept
-    const { mark, sizes } = pieces(out.map((v) => 1 - v), w, 0.5);
-    let head = 0;
-    for (const v of now[0].p) if ((v & 15) > 7) head++;
-    const least = Math.min(w * h * 0.002, head ? head * 0.12 : Infinity);
-    for (let i = 0; i < out.length; i++) if (mark[i] && sizes[mark[i]] < least && !(men && now[0].him?.[i])) out[i] = 1;
-  }
-  return any ? { w, h, a: out } : null;
+  if (!any) return null;
+  // Pinholes: far smaller than a head, so never one that is kept.
+  const not = new Float32Array(out.length);
+  for (let i = 0; i < out.length; i++) not[i] = 1 - out[i];
+  const { mark, sizes } = pieces(not, w, 0.5);
+  const least = Math.min(w * h * 0.002, now.size ? now.size * 0.12 : Infinity);
+  for (let i = 0; i < out.length; i++) if (mark[i] && sizes[mark[i]] < least && !(men && him?.[i])) out[i] = 1;
+  return { w, h, a: out };
 }
 
 /**

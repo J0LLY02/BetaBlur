@@ -47,11 +47,15 @@ export function getLite() {
     if (!(await L.supportsFeature('relaxedSimd'))) throw new Error('This version of Chrome is too old for the quick engine');
     await L.loadLiteRt(DIR);
     return L;
+  }).catch((e) => {
+    if (!navigator.onLine) ready = null; // it could not be fetched: try again once the internet is back
+    throw e;
   });
   return ready;
 }
 /** Stops this worker using it: it gave wrong answers here. */
 export function noLite() {
+  if (!navigator.onLine) return; // it could not even be fetched
   ready = Promise.reject(new Error('The quick engine is not used'));
   ready.catch(() => {});
 }

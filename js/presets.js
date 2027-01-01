@@ -6,7 +6,7 @@ import { DEFAULTS, inUse, isReverse } from './covers.js';
 const SURE = 50;
 const look = (style, name, does, more = {}) => ({ name, does, set: { style, cover: 130, sensitivity: SURE, ...more } });
 export const STYLE_PRESETS = [
-  look('pixelate', 'Pixelated default', 'Blocks big enough to hide everything', { pixel: 6 }),
+  look('pixelate', 'Pixelate default', 'Blocks big enough to hide everything', { pixel: 6 }),
   look('blur', 'Blur default', 'Strong and smooth, with soft edges', { pixel: 6 }),
   look('black', 'Block bar default', 'A black bar with your words'),
   { name: 'Glass default', does: 'Skin and face to glass, keeps hair and clothes', set: { style: 'glass' } },

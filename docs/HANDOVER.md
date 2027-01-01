@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.2.5. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.3. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -37,6 +37,9 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - Bump `VERSION` in `js/app.js` every release. Change `FILES` in `sw.js` only when an existing file in `lib/`, `models/` or `icons/` changes.
 - Browser storage keys start with `clip-cover-`, the old name. Renaming them would lose people's favourites and settings.
 - After changing `extension/`, run `python3 tests/zip.py`.
+- A new file in `js/` also goes in `SMALL` in `sw.js`, so the app opens with no internet. A test checks this.
+- Each open window keeps its finished clips in a folder of its own and holds a lock of the same name (`js/app.js`, `js/worker.js`). Never delete a `finished-…` folder without checking its lock: that is how a second window used to wipe the first one's clips.
+- What Glass takes for skin, hair, room or clothes is put right in `js/steady.js`. Every rule there errs towards glass. If you change one, compare old and new on real clips and look for skin that is no longer covered, not only at the numbers.
 - `LOOKAHEAD` in `js/covers.js` limits how far ahead any covering rule may look, because clips are saved while still being looked through.
 
 ## Testing
@@ -52,20 +55,20 @@ tests/all.sh /opt/pw-browsers/chromium /tmp/clips /tmp/out "ui roam" # some
 
 Tests use safe made-up clips. Never test with real nudity. Before looking at any clip someone sends, run a detector over it and look only at frames that are clearly clothed. Look at finished pictures as well as numbers: several bugs passed every number.
 
+`tests/sturdy.mjs` is the one for awkward moments: Stop, a crash, two windows, no internet, many clips.
+
 There is no real phone or graphics chip here, so real speeds come from the owner's **Copy timings**.
 
 ## Known weak spots
 
 - A top that really is unclear can go either way. Ties are settled by the rest of the shot, up to 3 seconds either side (`leaveCleavage`). Sensitivity above 70 covers every tie.
-- Bums are still wrongly covered now and then on clothed clips, at around one look in five on two test clips. The clothes rule does not touch them on purpose.
-- Glass: stripy small tops, side-on bikini parts turning to glass, very bright bare legs taken for the room, dark rooms greyer, short flashes in fast movement.
-- Solid finds outlines one at a time, unlike Glass. Sharing that work out would make it much quicker.
-- Drawing a cover while a Glass batch runs is slow.
-- In a batch of more than 3, Glass and Solid clips cannot be changed by hand afterwards, to save memory.
-- Pressing Stop in the instant between two clips of a batch may be missed.
-- Side-on faces: the eye bar can miss for a moment.
+- Bums are still wrongly covered now and then on clothed clips, at around one look in five on two older test clips (not on the four used for V1.3). The clothes rule does not touch them on purpose.
+- Glass: bikini parts seen side-on turn to glass when a bare breast or bum is half seen there, on purpose. Very bright bare legs taken for the room, a thigh very close to the camera or a fast, blurred hand missed by the outline for a look or two, dark rooms greyer. A printed bikini can still go partly to glass for up to a second while she turns side-on or a hand crosses it.
+- Solid shares its outlines out between the helpers and the graphics chip since V1.3. The graphics chip's part needs 16-bit numbers, which the pretend chip here cannot do, so that has only been seen to step aside cleanly. Check **Copy timings** from the phone: "outlines by" should name both chips.
+- After a batch of more than 3, changing a Glass or Solid clip by hand first looks for the outline again, as they are not all kept.
+- Side-on faces: the eye bar can miss for a moment. With hair over the eyes, the rest of the body says which way up the face is; a face alone in the picture is taken to be upright if it is a tie.
 - The cage detector has never been tried on real footage, nor has the filled-in Reddit and X page on a real phone.
-- `j0lly02.github.io/betablur/` in small letters gives a 404.
+- `j0lly02.github.io/betablur/` in small letters gives a 404. Nothing in this repo can fix that: it needs a repo called `j0lly02.github.io` with a `404.html` that sends people on, which the owner would have to ask for.
 
 ## Next, in the order agreed
 

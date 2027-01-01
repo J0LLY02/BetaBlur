@@ -1,4 +1,5 @@
 // Turns taps and finger drawings into outlines, inside the worker.
+import { VideoSampleSink } from '../lib/mediabunny/mediabunny.min.mjs';
 import { mainChipModel } from './lite.js';
 import { follow, snap, spread } from './outline.js';
 
@@ -26,7 +27,7 @@ function finish(p, w, h, box, grow) {
 }
 
 /** Did the finger come back to where it started? */
-export function isLoop(points, ratio) {
+function isLoop(points, ratio) {
   let long = 0;
   const step = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) / ratio);
   for (let i = 1; i < points.length; i++) long += step(points[i], points[i - 1]);
@@ -34,7 +35,7 @@ export function isLoop(points, ratio) {
 }
 
 /** `points` are fractions of the picture. A loop is filled; a line is painted thick. */
-export function outlineDrawing(picture, points, grow) {
+function outlineDrawing(picture, points, grow) {
   const { width: W, height: H } = picture;
   const loop = isLoop(points, W / H);
   const thick = loop ? 0 : Math.min(W, H) * 0.09;
@@ -72,7 +73,7 @@ export function outlineDrawing(picture, points, grow) {
 }
 
 /** The whole person or thing under a tap. */
-export async function outlineTap(picture, [x, y], grow) {
+async function outlineTap(picture, [x, y], grow) {
   model ??= await mainChipModel(MODEL);
   const c = canvas(SIDE, SIDE);
   c.drawImage(picture, 0, 0, SIDE, SIDE);
@@ -108,10 +109,13 @@ export async function outlineTap(picture, [x, y], grow) {
   return finish(keep, N, N, { x: 0, y: 0, w: 1, h: 1 }, grow);
 }
 
-export const FOLLOW = 288; // long side of the small grey pictures used to follow things
+/** The shape under a tap or a drawing on `picture`. `grow`: a little bigger, for covers. */
+export const outlineOf = async ({ picture, points, tap, grow }) => (tap ? outlineTap(picture, points[0], grow) : outlineDrawing(picture, points, grow));
+
+const FOLLOW = 288; // long side of the small grey pictures used to follow things
 
 /** Works out where a mark goes. `frames` are [{ t, grey }] of w x h. */
-export async function followMark(mark, frames, w, h, onStep) {
+async function followMark(mark, frames, w, h, onStep) {
   const { mask: k } = mark;
   let start = 0;
   while (start < frames.length - 1 && frames[start + 1].t <= mark.at + 0.002) start++;
@@ -122,4 +126,41 @@ export async function followMark(mark, frames, w, h, onStep) {
   };
   const path = await follow(frames, w, h, start, inside, onStep);
   return path.map(({ t, m }) => ({ t, m: [m[0], m[1], m[2] / w, m[3] / w] }));
+}
+
+/** Gives each of `marks` its path through an opened clip. `check()` throws when it has to stop. */
+export async function followThrough({ input, track, audio, info }, fps, marks, report, check = () => {}) {
+  const k = FOLLOW / Math.max(info.width, info.height);
+  const w = Math.max(16, Math.round(info.width * k));
+  const h = Math.max(16, Math.round(info.height * k));
+  const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true, alpha: false });
+  ctx.imageSmoothingQuality = 'medium';
+  const first = Math.max(0, await input.getFirstTimestamp(audio ? [track, audio] : [track]));
+  const every = Math.max(1, Math.round(fps / 15));
+  const frames = [];
+  let n = 0;
+  for await (const sample of new VideoSampleSink(track).samples(first)) {
+    try {
+      check();
+      const t = Math.max(first, sample.timestamp);
+      if (n++ % every === 0 || marks.some((m) => Math.abs(m.at - t) < 1.1 / fps)) {
+        sample.draw(ctx, 0, 0, w, h);
+        const px = ctx.getImageData(0, 0, w, h).data;
+        const grey = new Uint8Array(w * h);
+        for (let i = 0; i < grey.length; i++) grey[i] = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) >> 8;
+        frames.push({ t, grey });
+      }
+      report(0.4 * Math.min(1, t / info.duration));
+    } finally {
+      sample.close();
+    }
+  }
+  let done = 0;
+  for (const m of marks) {
+    m.path = await followMark(m, frames, w, h, async () => {
+      report(0.4 + 0.6 * Math.min(1, ++done / (frames.length * marks.length)));
+      if (done % 10 === 0) await new Promise((r) => setTimeout(r)); // so Stop is heard
+      check();
+    });
+  }
 }

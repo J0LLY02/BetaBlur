@@ -14,6 +14,7 @@ const BIG = 640;
 const ALONE = 25; // ms: a graphics chip this quick finds parts by itself
 const BIG_LIMIT = 80; // ms: slower than this and the bigger model is not worth the wait
 const CAGED = ['FEMALE_GENITALIA_EXPOSED', 'MALE_GENITALIA_EXPOSED', 'ANUS_EXPOSED'];
+const TORSO = ['FEMALE_BREAST_EXPOSED', 'FEMALE_BREAST_COVERED', 'MALE_BREAST_EXPOSED', 'BELLY_EXPOSED', 'BELLY_COVERED', 'FEMALE_GENITALIA_EXPOSED', 'FEMALE_GENITALIA_COVERED', 'MALE_GENITALIA_EXPOSED'];
 const SURE = 0.35; // a bum scoring this is clear enough
 const MODELS = new URL('../models/', import.meta.url).href;
 
@@ -300,7 +301,7 @@ export async function createDetector({ onProgress, slow = false, helped = false,
         for (const d of dets.filter((q) => LABELS[q.c].startsWith('FACE') && q.s >= 0.1).sort((a, b) => b.s - a.s)) {
           if (faces.every((f) => overlap(f, d) < 0.5)) faces.push(d);
         }
-        for (const e of await findEyes(sample, faces)) dets.push({ c: EYES, ...e });
+        for (const e of await findEyes(sample, faces, dets.filter((q) => TORSO.includes(LABELS[q.c]) && q.s >= 0.25))) dets.push({ c: EYES, ...e });
       }
       return { dets, tiny };
     },

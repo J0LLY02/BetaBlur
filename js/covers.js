@@ -977,7 +977,7 @@ export function paintFrame(ctx, W, H, plan, marks, t, settings, brushes) {
       hidden = true;
       const crisp = body && solidEdges(before.canvas, W, H, body, settings.colour, brushes);
       if (crisp) ctx.drawImage(crisp, 0, 0);
-      through(() => {
+      if (!crisp || missed.length) through(() => {
         if (body && !crisp) {
           outline.canvas.width = body.w;
           outline.canvas.height = body.h;
