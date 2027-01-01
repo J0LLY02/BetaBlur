@@ -157,6 +157,21 @@ test('a bum that comes and goes stays covered within one shot', () => {
   const faces = line(60, (t) => (t < 1 || t > 3.5 ? [det(0.3)] : []));
   assert.ok(!still(buildTracks(faces, S), 0, 5)); // other parts as before
 });
+test('a bum long unseen stays covered, but is known to be a guess', () => {
+  const at = (gap, t) => boxesAt(buildTracks(line(40, (q) => (Math.abs(q - 1) < 0.01 || Math.abs(q - 1 - gap) < 0.01 ? [det(0.1, 0.4, bumId)] : [])), DEFAULTS), t, DEFAULTS);
+  assert.deepEqual(at(1, 1.5).map((b) => b.guess), [true]);
+  assert.deepEqual(at(0.5, 1.2).map((b) => b.guess), [false]);
+  assert.deepEqual(at(1, 2.1).map((b) => b.guess), [false]); // just seen
+});
+test('Glass knows where bottoms are clearly seen, and only there', () => {
+  const G = inUse({ ...structuredClone(DEFAULTS), style: 'glass' });
+  const front = LABELS.indexOf('FEMALE_GENITALIA_COVERED');
+  const plan = (score, s = G) => makePlan(line(20, () => [det(0.3, 0.3, bumId), det(0.4, score, front)]), s);
+  assert.ok(holds(boxesAt(plan(0.7).front, 1, G, true), 0.5, 0.5));
+  assert.equal(plan(0.3).front.length, 0);
+  assert.equal(plan(0.7).tracks.filter((t) => t.part === 'bum').length, 1); // the bum is still covered
+  assert.equal(plan(0.7, DEFAULTS).front, undefined);
+});
 test('a bare bum misread as clothed is followed, but clothes alone are left', () => {
   const D = DEFAULTS;
   const moving = line(40, (t) => [det(0.1 + t * 0.15, 0.6, t < 1 || t > 3 ? bumId : bumCovered)]);

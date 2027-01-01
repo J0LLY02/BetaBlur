@@ -460,7 +460,7 @@ export function boxesAt(tracks, t, settings, strict = false, shot = null) {
     const g = grow + (strict ? 0 : Math.min(0.5, unseen * 0.6));
     const w = Math.max(a.w, b.w) * g + 0.25 * Math.abs(b.cx - a.cx);
     const h = Math.max(a.h, b.h) * g + 0.25 * Math.abs(b.cy - a.cy);
-    const box = { part, x: cx - w / 2, y: cy - h / 2, w, h };
+    const box = { part, x: cx - w / 2, y: cy - h / 2, w, h, guess: b.t - a.t > HOLD + PRE }; // `guess`: long unseen, so it may be elsewhere
     if (a.long) { // a tilted bar
       let turn = (b.tilt - a.tilt) % Math.PI; // a bar looks the same upside down
       if (turn > Math.PI / 2) turn -= Math.PI;
@@ -496,6 +496,7 @@ export function makePlan(all, settings) {
   const only = (test, list = frames) => list.map((f) => ({ ...f, dets: f.dets.filter(test) }));
   const seen = only((d) => !d.cage); // a chastity cage is never covered
   const plan = { cuts, tracks: buildTracks((settings.style === 'glass' ? leaveClothes : leaveCleavage)(seen, (t) => shotAt(cuts, t), settings.sensitivity > 70), settings, false, cuts), men: [], hers: [] };
+  if (settings.style === 'glass') plan.front = buildTracks(only((d) => d.c === FRONT && d.s >= 0.4, seen), { ...settings, men: false, parts: { 'genitals-c': true } }, true, cuts);
   // Only where it is him, not her misread as him.
   const his = only((d) => d.cage || settings.men && d.male);
   if (his.some((f) => f.dets.length)) {
@@ -504,6 +505,8 @@ export function makePlan(all, settings) {
   }
   return plan;
 }
+
+const FRONT = labelId('FEMALE_GENITALIA_COVERED');
 
 /** Places to leave clear at time t: { mask, dx, dy } or { box, holes }. `shot`: as for boxesAt. */
 export function menAt({ men, hers }, t, shot = null) {
@@ -840,6 +843,13 @@ function rgbPicture(rgb, w, h) {
 
 // Clothes over these stay, going by their colour (see glass.js). The rest is hidden whatever it looks like.
 const DRESSY = { breasts: 180, bum: 150, face: 180, eyes: 180 };
+const overlap = (a, b) => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h, hide: DRESSY.breasts } : null;
+};
 /** Turns her skin to glass. Hand-made marks are worked in, newest last. */
 function paintGlass(ctx, W, H, plan, live, t, settings, brushes, shot) {
   const { small, before, layer } = brushes;
@@ -853,7 +863,10 @@ function paintGlass(ctx, W, H, plan, live, t, settings, brushes, shot) {
     small.drawImage(before.canvas, 0, 0, W, H, 0, 0, 64, 64);
     return tinyOf(small.getImageData(0, 0, 64, 64).data, 64);
   });
-  for (const b of boxes) b.hide = DRESSY[b.part];
+  for (const b of boxes) b.hide = b.part === 'bum' && b.guess ? DRESSY.breasts : DRESSY[b.part];
+  // Bottoms clearly seen from the front stay clothes, even if a bum is thought to be there too.
+  const fronts = boxes.some((b) => b.part === 'bum') ? boxesAt(plan.front || [], t, settings, true, shot) : [];
+  for (const b of fronts) boxes.push(...boxes.filter((o) => o.part === 'bum').map((o) => overlap(o, b)).filter(Boolean));
   const where = glassAt(plan.bodies, t, { head: false, men: settings.men, boxes, side });
   const room = roomPicture(before, W, H, plan, t, small, side); // drawn on `small`, so after the look at it above
   for (const m of live) {
