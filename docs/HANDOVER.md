@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.4.2. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.4.3. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -45,6 +45,7 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - The owner wants bars to be thin strips, never big squares, unless the part needs it. Over eyes her eyebrows and nose should show: with the usual cover size the bar is 0.425 as tall as her eyes are apart (`lidBar` in `js/eyes.js`). `STRIP` in `js/covers.js` says how much of each part's box a bar must cover. Never make one so thin that a nipple or genitals could show, unless the person picks a cover size under 100% themself.
 - Cover size goes down to 50%. From 100% up, Pixelate fills every block a cover touches, so nothing in the box shows. Under 100% (`tight` in `js/covers.js`) it fills fewer of them, and from 70% down only blocks with their middle in the cover.
 - `leaveHim` in `js/covers.js` keeps a cover on her bum off his face and chest when he is behind her. It was only tried on made-up boxes, as there was no clip of it.
+- `js/tone.js` leaves out skin that is clearly another colour than her face. It compares two people in the same picture and must never become a guess at anyone's race. It was only tried on made-up pictures.
 - The picture on the settings pages (`js/preview.js`) is a drawing covered by `makePlan` and `paintFrame`, the same as a clip, so it cannot show something a clip would not get. Only Glass and Solid are drawn by hand there, as they need outlines. Keep it a drawing, never a photo.
 - `LOOKAHEAD` in `js/covers.js` limits how far ahead any covering rule may look, because clips are saved while still being looked through.
 

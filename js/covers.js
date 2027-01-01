@@ -7,6 +7,7 @@ import { createGlass } from './glass.js';
 import { calmEyes } from './eyes.js';
 import { settleMen } from './men.js';
 import { cutsIn, shotAt } from './shots.js';
+import { leaveOthers } from './tone.js';
 
 export const LABELS = [
   'FEMALE_GENITALIA_COVERED', 'FACE_FEMALE', 'BUTTOCKS_EXPOSED', 'FEMALE_BREAST_EXPOSED',
@@ -533,7 +534,7 @@ export function makePlan(all, settings) {
   }
   const only = (test, list = frames) => list.map((f) => ({ ...f, dets: f.dets.filter(test) }));
   let seen = only((d) => !d.cage); // a chastity cage is never covered
-  if (settings.men && settings.style !== 'glass') seen = leaveHim(seen, (t) => shotAt(cuts, t));
+  if (settings.men && settings.style !== 'glass') seen = leaveOthers(leaveHim(seen, (t) => shotAt(cuts, t)), (t) => shotAt(cuts, t));
   const plan = { cuts, tracks: buildTracks((settings.style === 'glass' ? leaveClothes : leaveCleavage)(seen, (t) => shotAt(cuts, t), settings.sensitivity > 70), settings, false, cuts), men: [], hers: [] };
   if (settings.style === 'glass') plan.front = buildTracks(only((d) => d.c === FRONT && d.s >= 0.4, seen), { ...settings, men: false, parts: { 'genitals-c': true } }, true, cuts);
   // Only where it is him, not her misread as him.
