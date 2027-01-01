@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.4. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.4.1. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 

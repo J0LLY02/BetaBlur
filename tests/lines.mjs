@@ -36,7 +36,11 @@ for (let i = 0; i < 12; i++) {
 ok('your own comes first', orders.every((o) => o.first === 'Write my own,No words'));
 ok('a different group on top every time', orders.every((o, i) => !i || o.groups.split(',')[0] !== orders[i - 1].groups.split(',')[0]), orders.slice(0, 4).map((o) => o.groups).join(' / '));
 ok('each group keeps its lines', new Set(orders.map((o) => o.lines)).size === 1);
-ok('seven groups of ten', await page.evaluate(() => { const g = [...document.querySelectorAll('#message optgroup')]; return g.length === 7 && g.every((n) => n.children.length === 10); }));
+ok('seven full groups, no line twice, all short enough for a bar', await page.evaluate(() => {
+  const g = [...document.querySelectorAll('#message optgroup')];
+  const lines = g.flatMap((n) => [...n.children].map((o) => o.value));
+  return g.length === 7 && g.every((n) => n.children.length >= 10) && new Set(lines).size === lines.length && lines.every((l) => l.length <= 30);
+}));
 ok('the chosen line stays chosen', orders.every((o) => o.value === 'SHE HOLDS THE KEY'));
 await open();
 ok('and after reopening', await page.inputValue('#message') === 'SHE HOLDS THE KEY');
