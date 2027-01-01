@@ -645,6 +645,7 @@ function paintBar(ctx, cx, cy, long, tall, tilt, message, wordsOnly = false) {
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    if (words.includes('\u2660')) ctx.filter = 'brightness(0) invert(1)'; // the spade is black: white shows on the bar
     lines.forEach((l, i) => ctx.fillText(l, 0, (i - (lines.length - 1) / 2) * size * 1.05 + size * 0.05));
   }
   ctx.restore();
