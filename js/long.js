@@ -5,7 +5,7 @@ import {
   ALL_FORMATS, AudioSampleSink, AudioSampleSource, BlobSource, CanvasSource, EncodedAudioPacketSource,
   EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, Quality, StreamTarget, VideoSampleSink,
 } from '../lib/mediabunny/mediabunny.min.mjs';
-import { drawBadge, loadBadge } from './badge.js';
+import { drawBadge, makeMark } from './badge.js';
 import { LOOKAHEAD, isWhole, makeBrushes, makePlan, paintFrame } from './covers.js';
 
 const DIR = 'parts';
@@ -125,7 +125,7 @@ export async function makeLong(file, settings, using, report) {
       const canvas = new OffscreenCanvas(W, H);
       const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: careful });
       const brushes = makeBrushes({ willReadFrequently: careful });
-      const badge = settings.logo ? await loadBadge() : null;
+      const badge = await makeMark(W, H, settings);
       const temp = await dir.getFileHandle('making', { create: true });
       const source = new CanvasSource(canvas, {
         codec: 'avc', quality: new Quality({ bitrate }), keyFrameInterval: 2, hardwareAcceleration: careful ? 'prefer-software' : 'no-preference',

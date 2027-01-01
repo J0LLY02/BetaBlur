@@ -9,7 +9,7 @@ import { createCrew, crewSize, shareLooks } from './crew.js';
 import { createDetector } from './detector.js';
 import { device } from './device.js';
 import { findDoubts } from './doubts.js';
-import { drawBadge, loadBadge } from './badge.js';
+import { drawBadge, makeMark } from './badge.js';
 import { createPool, ghostLooks } from './ghostlooks.js';
 import { begun, clearOldParts, forgetParts, makeLong } from './long.js';
 import { makePmv } from './join.js';
@@ -504,7 +504,7 @@ async function exportClip(id, file, data, settings, manual, report, careful, sta
     }
     const canvas = new OffscreenCanvas(W, H);
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently });
-    const badge = settings.logo ? await loadBadge() : null;
+    const badge = await makeMark(W, H, settings);
     brushes = makeBrushes({ willReadFrequently });
     let count = 0;
     let covered = 0;

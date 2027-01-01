@@ -44,18 +44,31 @@ export default async ({ page }) => {
   await page.keyboard.press('ArrowRight');
   ok('and moved with the keys', Math.abs((await saved()).logoX - 0.1) < 1e-9, String((await saved()).logoX));
   await page.keyboard.press('ArrowLeft');
+  const tall = async () => (await page.locator('#logo-drag canvas').boundingBox()).height;
+  const alone = await tall();
+  await page.fill('#name-redgifs', 'https://www.redgifs.com/users/some_one');
+  await page.fill('#name-xname', '@SomeBody');
+  await page.locator('#name-xname').blur();
+  await page.waitForTimeout(200);
+  const names = await saved();
+  ok('names can be added, with the address or @ or not', names.redgifs === 'some_one' && names.xname === 'SomeBody' && await page.inputValue('#name-redgifs') === 'some_one' && await page.inputValue('#name-xname') === 'SomeBody');
+  ok('and show under the logo', await tall() > alone * 2, `${alone} ${await tall()}`);
+  ok('still in its corner', names.logoX === 0 && names.logoY === 1);
   await page.click('#back'); await at('rest');
   await page.click('#back'); await at('cover');
   ok('the clip can be made again with it', /again/.test(await page.textContent('#go')) && await page.isEnabled('#go'));
   await page.click('#go'); await idle();
-  ok('it is where it was put', await white(0, 1) > 0.08 && await white(1, 0) < 0.03, `${await white(0, 1)} ${await white(1, 0)}`);
+  ok('it is where it was put, names and all', await white(0, 1) > 0.05 && await white(0, 0.955) > 0.05 && await white(1, 0) < 0.03, `${await white(0, 1)} ${await white(0, 0.955)} ${await white(1, 0)}`);
 
   // Saved looks are about the covers: they leave the logo alone.
   await page.evaluate(() => { location.hash = 'looks'; }); await at('looks');
   await page.fill('#look-name', 'Mine'); await page.click('#look-add button');
   await page.evaluate(() => { location.hash = 'logo'; }); await at('logo');
   await page.click('label:has(#logo)');
-  ok('it can be turned off', (await saved()).logo === false && await page.isHidden('#logo-drag'));
+  ok('the names can go without the logo', (await saved()).logo === false && await page.isVisible('#logo-drag'));
+  await page.fill('#name-redgifs', '');
+  await page.fill('#name-xname', '');
+  ok('it can all be turned off', (await saved()).redgifs === '' && await page.isHidden('#logo-drag'));
   await page.evaluate(() => { location.hash = 'looks'; }); await at('looks');
   await page.click('#looks-list button');
   ok('a saved look does not bring it back', (await saved()).logo === false);
