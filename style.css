@@ -55,7 +55,7 @@ body:not(.has-clips) #add { display: none; }
 .row strong { font-weight: 600; }
 .row small { display: block; color: var(--soft); font-size: .9rem; }
 .row input:not([type=color]) { flex: none; appearance: none; margin: 0; width: 52px; height: 32px; border-radius: 16px; background: var(--line); position: relative; cursor: pointer; }
-.row input::before { content: ""; position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--white); transition: transform .15s; }
+.row input:not([type=color])::before { content: ""; position: absolute; left: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--white); transition: transform .15s; }
 .row input:checked { background: var(--pink); }
 .row input:checked::before { transform: translateX(20px); box-shadow: 0 0 0 1px #8a4a5c; }
 .row:has(input:disabled) { opacity: .4; }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bodyAt, createSplitter, dropScraps, mendBodies, glassAt, sideOfCut } from '../js/body.js';
+import { bodyAt, createSplitter, dropScraps, keepSkin, mendBodies, glassAt, sideOfCut } from '../js/body.js';
 import { LABELS, markMen } from '../js/covers.js';
 
 test('small scraps are dropped, people are kept', () => {
@@ -10,6 +10,29 @@ test('small scraps are dropped, people are kept', () => {
   dropScraps(p, 20, 20);
   assert.equal(p[390], 0);
   assert.equal(p[10], 1);
+});
+
+test('bare skin is kept where an arm leaves the picture, a chair or a wall is not', () => {
+  const S = 256;
+  const px = new Uint8ClampedArray(S * S * 4);
+  const person = new Float32Array(S * S);
+  const skin = new Uint8Array(S * S);
+  const box = (x0, y0, x1, y1, colour, seen, bare) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { px.set([...colour, 255], (y * S + x) * 4); person[y * S + x] = seen; skin[y * S + x] = bare << 4; }
+  };
+  box(0, 0, S, S, [150, 150, 145], 0, 0);
+  box(80, 40, 150, 256, [215, 165, 145], 1, 15); // her
+  box(150, 130, 230, 155, [215, 165, 145], 1, 15); // her arm
+  box(230, 130, 256, 155, [205, 155, 135], 0.34, 14); // where the second model lost it
+  box(20, 200, 60, 256, [140, 35, 12], 0.34, 14); // a red chair, taken for skin
+  box(60, 20, 80, 40, [215, 165, 145], 0.34, 6); // hardly skin
+  box(0, 130, 80, 155, [215, 165, 145], 1, 15); // her other arm
+  box(0, 50, 14, 130, [215, 165, 145], 0.34, 14); // a wall of her colour, which only meets her hand
+  keepSkin(px, person, skin);
+  const on = (x, y) => person[y * S + x] > 0.5;
+  assert.ok(on(232, 132) && on(255, 142) && on(255, 153));
+  assert.ok(!on(6, 60) && !on(6, 125) && !on(40, 230) && !on(70, 30) && !on(200, 60));
+  assert.ok(on(100, 100));
 });
 
 // Two people side by side and touching: he is on the left.

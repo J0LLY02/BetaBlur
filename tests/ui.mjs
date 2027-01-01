@@ -143,6 +143,26 @@ export default async ({ page, outDir, base }) => {
   const was = await page.textContent('#style-now');
   await page.click('#says button');
   ok('reset can be undone', was === 'Pixelate' && await page.textContent('#style-now') === 'Block bar');
+  // Any other style starts at its best too, but can be changed.
+  const dial = (name, by) => page.click(`[data-dial=${name}][data-by="${by}"]`);
+  const say = () => page.textContent('#says');
+  await page.click('a.row[href="#tuning"]');
+  await dial('cover', 1);
+  await dial('sensitivity', 1);
+  await page.goBack();
+  await page.click('a.row[href="#style"]');
+  await page.click('#style label:has-text("Blur")');
+  const best = async () => [await page.textContent('#pixel-out'), await cover(), await page.textContent('#sensitivity-out')].join();
+  ok('a style starts at its best', await best() === '6%,130%,50' && /Blur is on, with its best settings/.test(await say()), `${await best()} ${await say()}`);
+  await shot('best');
+  await page.click('#says button');
+  ok('that can be undone', await page.isChecked('#style input[value=black]') && await best() === '6%,140%,60' && await page.isHidden('#pixel-row'), await best());
+  await page.click('#style label:has-text("Blur")');
+  await dial('pixel', 1);
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === '1');
+  ok('and then changed, which is remembered', await best() === '7%,130%,50' && await page.isChecked('#style input[value=blur]') && await page.isChecked('#part-belly'), await best());
+  await page.goBack();
   // Damaged settings must not stop the page from opening.
   await page.evaluate(() => localStorage.setItem('clip-cover-settings', '{"style":"nope","pixel":"x","cover":9999,"parts":null}'));
   await page.goto(`${base}#clip/c99`);

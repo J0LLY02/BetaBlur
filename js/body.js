@@ -24,6 +24,12 @@ export function dropScraps(p, w, h, floor = 0.4, share = 0.05) {
 const HIS = ['FACE_MALE', 'MALE_BREAST_EXPOSED', 'MALE_GENITALIA_EXPOSED'];
 const HERS = ['FACE_FEMALE', 'FEMALE_BREAST_EXPOSED', 'FEMALE_BREAST_COVERED', 'FEMALE_GENITALIA_EXPOSED', 'FEMALE_GENITALIA_COVERED'];
 
+/** A number for the rough colour of each spot, for histogram(). */
+function coloursOf(rgba, n) {
+  const q = (v) => (v * 12) >> 8;
+  return Uint16Array.from({ length: n }, (_, i) => (q(rgba[i * 4]) * 12 + q(rgba[i * 4 + 1])) * 12 + q(rgba[i * 4 + 2]));
+}
+
 /**
  * Splits people into him and her by how near each spot is to parts the detector
  * is sure about, and by colours learnt from those parts as the clip goes on.
@@ -44,9 +50,7 @@ export function createSplitter(w = N, h = N) {
     if (her.length) lastHers = her;
     if (him.length) { lastHis = him; unseen = 0; } else if (++unseen <= 6) him = lastHis;
     if (!him.length) return null;
-    const bins = new Uint16Array(w * h);
-    const q = (v) => (v * 12) >> 8;
-    for (let i = 0; i < bins.length; i++) bins[i] = (q(rgba[i * 4]) * 12 + q(rgba[i * 4 + 1])) * 12 + q(rgba[i * 4 + 2]);
+    const bins = coloursOf(rgba, w * h);
     const learn = (old, boxes) => {
       if (!boxes.length) return old;
       const now = histogram(bins, (i) => {
@@ -214,6 +218,42 @@ function insides(person) {
   return out;
 }
 
+/**
+ * The second model can drop an arm or a leg where it leaves the picture. This puts back into `person` bare skin that
+ * the first is sure of. Not if its colour is nowhere else on her (a red chair gets taken for skin too), or if it
+ * hardly touches her (a wall that only meets her hand).
+ */
+export function keepSkin(px, person, skin) {
+  const bare = (i) => (skin[i] >> 4) + (skin[i] & 15); // 0..15
+  const sure = (i) => bare(i) >= 13;
+  const lost = Float32Array.from(person, (v, i) => (v <= 0.5 && sure(i) ? 1 : 0));
+  if (!lost.includes(1)) return;
+  const bins = coloursOf(px, person.length);
+  const hers = histogram(bins, (i) => (person[i] > 0.5 && sure(i) ? 1 : 0));
+  let usual = 0; // how common a colour of hers is, on average
+  for (const v of hers) usual += v * v;
+  const like = spread(lost.map((v, i) => (v && hers[bins[i]] > usual * LIKE_HERS ? 1 : 0)), N, N, 4);
+  const all = spread(lost, N, N, 4);
+  const back = lost.map((v, i) => (v && like[i] > all[i] / 2 ? 1 : 0));
+  const { mark, sizes } = pieces(back, N, 0.5);
+  const border = new Float32Array(sizes.length);
+  const against = new Float32Array(sizes.length); // as much of its border as lies against her
+  for (let i = 0; i < back.length; i++) {
+    if (!back[i]) continue;
+    const x = i % N;
+    for (const j of [x > 1 ? i - 2 : -1, x < N - 2 ? i + 2 : -1, i - 2 * N, i + 2 * N]) {
+      if (j < 0 || j >= back.length || back[j]) continue;
+      border[mark[i]]++;
+      if (person[j] > 0.5) against[mark[i]]++;
+    }
+  }
+  for (let i = 0; i < back.length; i++) if (back[i] && against[mark[i]] < border[mark[i]] * TOUCHES) back[i] = 0;
+  const near = spread(back, N, N, 2); // and the softer rim round it
+  for (let i = 0; i < person.length; i++) if (back[i] || near[i] > 0.01 && bare(i) >= 8) person[i] = Math.max(person[i], bare(i) / 15);
+}
+const LIKE_HERS = 0.04; // measured: real skin is above 0.1, the chair at 0
+const TOUCHES = 0.25; // measured: arms and legs are above 0.4, the wall below 0.15
+
 /** `run(which, input)` runs one of the two models. Gives `infer(sample)`: where people and heads are in one frame, 0..1, and the small picture used. */
 function createInfer(run) {
   const canvas = (s) => {
@@ -228,7 +268,7 @@ function createInfer(run) {
   return async (sample) => {
     sample.draw(a, 0, 0, N, N);
     const px = a.getImageData(0, 0, N, N).data;
-    const { person, head } = await read(px, false);
+    const { person, head, skin } = await read(px, false);
     const points = insides(person);
     if (points.length) {
       sample.draw(b, 0, 0, SIDE, SIDE);
@@ -247,6 +287,7 @@ function createInfer(run) {
       }
       const lead = both > either * 0.6 ? 0.65 : 0; // only trust it when the two roughly agree
       for (let i = 0; i < N * N; i++) person[i] = person[i] * (1 - lead) + t[(Math.floor(i / N) * SIDE + (i % N)) * 2] * lead;
+      if (lead) keepSkin(px, person, skin);
     }
     dropScraps(person, N, N);
     return { px, person, head };

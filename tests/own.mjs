@@ -14,9 +14,13 @@ export default async ({ page }) => {
   await page.click('section[data-page=own] a[data-same=parts]');
   await page.click('#parts label:has-text("Eyes only")');
   await page.goBack();
+  await page.click('section[data-page=own] a[data-same=tuning]');
+  await page.click('[data-dial=cover][data-by="1"]');
+  await page.goBack();
   await page.click('section[data-page=own] a[data-same=style]');
   await page.click('#style label:has-text("Block bar")');
   await page.goBack();
+  ok('picking a style for one clip puts its best settings on that clip only', await page.evaluate(() => { const s = window.__clips[1].own; const u = JSON.parse(localStorage['clip-cover-settings'] || '{}'); return s.style === 'black' && s.cover === 130 && s.parts.eyes && u.style !== 'black'; }));
   ok('says what it is set to', await page.textContent('#style-now') === 'Block bar' && await page.isVisible('#own-usual'));
   ok('the usual settings did not change', await page.evaluate(() => { const s = JSON.parse(localStorage['clip-cover-settings'] || '{}'); return !s.parts?.eyes && s.style !== 'black'; }));
   await page.click('text=Use these on other clips');

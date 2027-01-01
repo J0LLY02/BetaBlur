@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEFAULTS, blocksFor } from '../js/covers.js';
 import { bodyAt } from '../js/body.js';
-import { CLIP_PRESETS, STYLE_PRESETS, presetOn, withPreset } from '../js/presets.js';
+import { CLIP_PRESETS, STYLE_PRESETS, presetOn, withPreset, withStyle } from '../js/presets.js';
 
 const named = (name) => [...STYLE_PRESETS, ...CLIP_PRESETS].find((p) => p.name === name);
 const ticked = (s) => Object.keys(s.parts).filter((id) => s.parts[id]).sort();
@@ -25,6 +25,21 @@ test('any clip preset goes with any style preset, whichever comes first', () => 
     }
   }
   assert.equal(DEFAULTS.parts.eyes, false); // and the usual settings are left as they were
+});
+
+test('picking a style puts its best settings on, and leaves what is covered, the words and the colour', () => {
+  const mine = { ...DEFAULTS, pixel: 12, cover: 200, sensitivity: 90, head: false, message: 'MINE', colour: '#ff0000', men: false, reverse: true, parts: { ...DEFAULTS.parts, eyes: true } };
+  for (const p of STYLE_PRESETS) {
+    const s = withStyle(mine, p.set.style);
+    assert.equal(presetOn(s, p), true, p.name);
+    assert.deepEqual([s.message, s.colour, s.men, s.parts], ['MINE', '#ff0000', false, mine.parts]);
+    assert.equal(s.reverse, p.set.style !== 'solid'); // Solid cannot do it. Glass does not use it, but it comes back after
+  }
+  assert.deepEqual([mine.style, mine.pixel], ['pixelate', 12]); // what it was given is left as it was
+  const after = withStyle(withStyle(mine, 'glass'), 'blur');
+  assert.deepEqual([after.pixel, after.cover, after.sensitivity, after.parts, after.reverse], [6, 130, 50, mine.parts, true]);
+  // A clip preset swaps Glass for Pixelate, at its best too.
+  assert.equal(presetOn(withPreset({ ...mine, style: 'glass' }, named('BBC scene')), named('Pixelate default')), true);
 });
 
 test('presets know when they are not on', () => {
