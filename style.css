@@ -174,8 +174,9 @@ main #look #words select { flex: 1 1 11rem; width: auto; min-width: 0; text-over
 .look-seen #bar-style { display: none; }
 body[data-page=rest] #main-rows [data-same=style] { display: none; }
 
+#logo-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 12px; }
 #logo-box { position: relative; justify-self: center; line-height: 0; }
-#logo-view { display: block; max-width: 100%; max-height: 56dvh; }
+#logo-view { display: block; max-width: 100%; max-height: 48dvh; }
 #logo-drag { position: absolute; left: 0; top: 0; display: grid; place-items: center; padding: 12px; min-height: 48px; line-height: 0; cursor: grab; touch-action: none; }
 #logo-drag:active { cursor: grabbing; }
 #logo-drag canvas { display: block; }

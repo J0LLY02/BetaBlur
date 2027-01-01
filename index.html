@@ -228,10 +228,14 @@
 
 <section data-page="rest" data-title="Other settings" data-up="cover" hidden><div id="rest-rows"></div></section>
 
-<section data-page="logo" data-clip data-title="Logo" data-up="settings" hidden>
+<section data-page="logo" data-clip data-title="Logo and names" data-up="settings" hidden>
   <div class="rows"><label class="row"><span>Put the BetaBlur logo on my clips</span><input id="logo" type="checkbox"></label></div>
+  <div id="logo-names">
+    <label class="field">RedGIFs username<input id="name-redgifs" type="text" maxlength="80" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="None"></label>
+    <label class="field">X username<input id="name-xname" type="text" maxlength="80" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="None"></label>
+  </div>
   <div id="logo-box"><canvas id="logo-view"></canvas><button id="logo-drag" aria-label="The logo. Drag it, or use the arrow keys"></button></div>
-  <p id="logo-says" class="hint">Drag it where you want it. It becomes part of the video, so it stays if somebody copies your clip.</p>
+  <p id="logo-says" class="hint">Drag it where you want it. It becomes part of the video, so everyone can see it, and it stays if somebody copies your clip.</p>
 </section>
 
 <section data-page="add" data-title="Add clips" data-up="cover" hidden></section>
@@ -454,7 +458,7 @@
     <div class="rows">
       <a class="row" data-same="looks" href="#looks">Presets</a>
       <a class="row" data-same="reverse" data-lock href="#reverse">Reverse<span class="now" id="reverse-now"></span></a>
-      <a class="row" data-same="logo" href="#logo">Logo on my clips<span class="now" id="logo-now"></span></a>
+      <a class="row" data-same="logo" href="#logo">Logo and names<span class="now" id="logo-now"></span></a>
     </div>
   </div>
   <div class="rows">

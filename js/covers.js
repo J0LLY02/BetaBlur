@@ -54,6 +54,8 @@ export const DEFAULTS = {
   sensitivity: 50, // 0..100
   men: true, // never cover men
   logo: true, // put the BetaBlur logo on finished clips, at logoX and logoY: see badge.js
+  redgifs: '', // names to put under it
+  xname: '',
   logoX: 1,
   logoY: 0,
   background: true, // keep working when the page is not on screen

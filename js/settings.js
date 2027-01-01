@@ -1,6 +1,6 @@
 // What to cover and how. Kept in this browser.
 import { DEFAULTS, PARTS, hasBar, inUse, isReverse, isWhole } from './covers.js';
-import { badgeBox, drawBadge, loadBadge } from './badge.js';
+import { badgeBox, hasMark, linesOf, makeMark, nameOf } from './badge.js';
 import { $, el, linkTo, onPage, say } from './pages.js';
 import { withStyle } from './presets.js';
 
@@ -24,6 +24,7 @@ export function tidy(old) {
   if (!STYLES[s.style]) s.style = DEFAULTS.style;
   if (!/^#[\da-f]{6}$/i.test(s.colour)) s.colour = DEFAULTS.colour;
   for (const [k, { min, max }] of Object.entries(DIALS)) s[k] = Math.max(min, Math.min(max, s[k]));
+  for (const k of ['redgifs', 'xname']) s[k] = nameOf(s[k]);
   for (const k of ['logoX', 'logoY']) s[k] = Math.max(0, Math.min(1, s[k]));
   for (const k of LISTS) for (const id of Object.keys(DEFAULTS[k])) s[k][id] = !!(old?.[k]?.[id] ?? DEFAULTS[k][id]);
   return s;
@@ -46,8 +47,8 @@ const now = () => (clip ? pickedFor(clip) : settings);
 const mine = () => (clip ? clip.own ??= structuredClone(settings) : settings);
 /** The settings now, for the clip these pages are about if there is one. */
 export const settingsNow = now;
-/** `next`, but with the logo as it is in `from`: saved looks say how covers look, not where the logo goes. */
-export const keepLogo = (next, { logo, logoX, logoY }) => ({ ...next, logo, logoX, logoY });
+/** `next`, but with the logo and names as they are now: saved looks say how covers look, not what is put on top. */
+export const keepLogo = (next, { logo, redgifs, xname, logoX, logoY }) => ({ ...next, logo, redgifs, xname, logoX, logoY });
 /** Takes on a whole set of settings at once. Gives a way to undo it. */
 export function useSettings(next) {
   const about = clip;
@@ -68,6 +69,7 @@ export function inShort(s) {
   const what = isWhole(s.style) ? '' : parts.length > 3 ? `, ${parts.length} parts` : `, ${parts.join(', ') || 'nothing ticked'}`;
   return `${STYLES[s.style].name}${s.style === 'black' && !allBars(s) ? ' and Pixelate' : ''}${what}`;
 }
+const NAMES = ['redgifs', 'xname'];
 const MEN = ['malegenitals', 'malechest'];
 /** The parts that get covered, dressed or bare, by the name they share. */
 const covered = (s) => Object.keys(DEFAULTS.bar).filter((id) => (s.parts[id] || s.parts[`${id}-c`]) && !(s.men && MEN.includes(id)));
@@ -203,9 +205,11 @@ export function showSettings() {
   const parts = (n) => (n ? `${n} ${n === 1 ? 'part' : 'parts'}` : 'Off');
   $('style-now').textContent = STYLES[style].name;
   $('logo').checked = s.logo;
-  $('logo-now').textContent = s.logo ? 'On' : 'Off';
-  $('logo-drag').hidden = !s.logo;
-  $('logo-says').hidden = !s.logo;
+  const named = linesOf(s).length > 0;
+  $('logo-now').textContent = s.logo ? named ? 'Logo and names' : 'Logo' : named ? 'Names' : 'Off';
+  for (const k of NAMES) if (document.activeElement !== $(`name-${k}`)) $(`name-${k}`).value = s[k];
+  $('logo-drag').hidden = !hasMark(s);
+  $('logo-says').hidden = !hasMark(s);
   $('clothed-now').textContent = parts(count(true));
   $('parts-now').textContent = locked ? BY_GLASS : parts(count(false) + count(true));
   $('style-does').textContent = STYLES[style].does;
@@ -298,19 +302,26 @@ async function showLogo() {
   ctx.fillStyle = '#f4bccb';
   ctx.fillRect(0, 0, view.width, view.height);
   if (pic?.naturalWidth) ctx.drawImage(pic, 0, 0, view.width, view.height);
-  const box = badgeBox(view.width, view.height, { logoX: 0, logoY: 0 });
-  const drag = $('logo-drag');
-  drag.replaceChildren(el('canvas', { width: box.w * 2, height: box.h * 2 }));
-  const badge = await loadBadge();
-  const mark = drag.firstChild.getContext('2d');
-  // On its own, without the gap it keeps from the sides.
-  if (badge) mark.drawImage(badge, 0, 0, box.w * 2, box.h * 2);
-  else { mark.scale(2, 2); mark.translate(-box.x, -box.y); drawBadge(mark, view.width, view.height, { logo: true, logoX: 0, logoY: 0 }, null); }
+  await markLogo();
+}
+let mark = null; // as it is on that picture now
+let marks = 0;
+async function markLogo() {
+  const view = $('logo-view');
+  const turn = ++marks;
+  const made = await makeMark(view.width, view.height, now(), 2);
+  if (turn !== marks) return; // something newer was typed meanwhile
+  mark = made;
+  if (!mark) return;
+  const pic = el('canvas', { width: mark.canvas.width, height: mark.canvas.height });
+  pic.getContext('2d').drawImage(mark.canvas, 0, 0);
+  $('logo-drag').replaceChildren(pic);
   placeLogo();
 }
 function placeLogo() {
   const view = $('logo-view');
-  const { x, y, w, h } = badgeBox(view.width, view.height, now());
+  if (!mark || !view.clientWidth) return;
+  const { x, y, w, h } = badgeBox(view.width, view.height, now(), mark);
   const k = view.clientWidth / view.width;
   const drag = $('logo-drag');
   drag.firstChild.style.width = `${w * k}px`;
@@ -320,16 +331,19 @@ function placeLogo() {
 function moveLogo(x, y, stick = 0.06) {
   const near = (v) => { const c = Math.max(0, Math.min(1, v)); return [0, 0.5, 1].find((p) => Math.abs(p - c) < stick) ?? c; };
   const s = mine();
+  const side = s.logoX > 0.5;
   s.logoX = near(x);
   s.logoY = near(y);
   placeLogo();
+  if (side !== s.logoX > 0.5) markLogo(); // its lines start at the other side now
 }
 $('logo-drag').onpointerdown = (e) => {
   const drag = $('logo-drag');
   const view = $('logo-view');
   drag.setPointerCapture(e.pointerId);
   const from = { x: e.clientX, y: e.clientY, at: { ...now() } };
-  const size = badgeBox(view.width, view.height, { logoX: 0, logoY: 0 });
+  if (!mark) return;
+  const size = badgeBox(view.width, view.height, { logoX: 0, logoY: 0 }, mark);
   const k = view.clientWidth / view.width;
   drag.onpointermove = (m) => moveLogo(
     from.at.logoX + (m.clientX - from.x) / ((view.width - size.w - 2 * size.x) * k),
@@ -370,7 +384,13 @@ $('message').onchange = () => {
 };
 $('own').oninput = () => { mine().message = $('own').value; save(); };
 $('colour').oninput = () => { mine().colour = $('colour').value; save(); };
-for (const id of ['head', 'men', 'logo']) $(id).onchange = () => { mine()[id] = $(id).checked; save(); };
+for (const id of ['head', 'men']) $(id).onchange = () => { mine()[id] = $(id).checked; save(); };
+$('logo').onchange = () => { mine().logo = $('logo').checked; save(); markLogo(); };
+for (const id of NAMES) {
+  const box = $(`name-${id}`);
+  box.oninput = () => { mine()[id] = nameOf(box.value); save(); markLogo(); };
+  box.onblur = () => { box.value = now()[id]; }; // without the @ or the address, if one was pasted
+}
 $('background').onchange = () => { settings.background = $('background').checked; save(); };
 $('own-usual').onclick = () => {
   const about = clip;
