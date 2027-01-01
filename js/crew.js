@@ -7,7 +7,7 @@ export function crewSize({ hardwareConcurrency: cores = 1, deviceMemory: gb = 4 
   return cores >= 6 && gb >= 6 ? 3 : 2;
 }
 
-/** `job`: what they get ready for, 'parts' or 'outlines'. */
+/** `job`: what they get ready for, 'parts' or 'outlines', or null to wait until they are asked. */
 export function createCrew(size, onProgress = () => {}, job = 'parts') {
   const jobs = new Map(); // id -> { resolve, reject }
   let next = 0;
@@ -39,7 +39,7 @@ export function createCrew(size, onProgress = () => {}, job = 'parts') {
       m.w.postMessage({ id, ...message }, transfer);
     });
   };
-  for (const m of members) ask(m, { warm: job }).catch(() => {}); // reported by the first look
+  if (job) for (const m of members) ask(m, { warm: job }).catch(() => {}); // reported by the first look
   return {
     size,
     /** `sample` stays yours to close. */
@@ -54,6 +54,8 @@ export function createCrew(size, onProgress = () => {}, job = 'parts') {
       if (broken) return Promise.reject(broken);
       return ask(members.reduce((a, b) => (b.load < a.load ? b : a)), { px });
     },
+    /** A shape drawn by hand, or where it goes: see helper.js. */
+    draw(message) { return broken ? Promise.reject(broken) : ask(members[0], { draw: message }); },
     end() { for (const m of members) m.w.terminate(); fail('finished'); },
   };
 }

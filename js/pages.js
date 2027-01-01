@@ -13,6 +13,7 @@ const leaving = {};
 const spots = {}; // how far down each page was
 const trail = []; // names of the pages behind this one, by place in the history
 let now = { name: '', about: '' };
+let said = Infinity; // when the message at the bottom came
 let opened = 0; // pages opened, not counting going back
 
 /**
@@ -48,7 +49,10 @@ export function showPage() {
   $('title').textContent = title || page.dataset.title;
   $('back').hidden = !page.dataset.up;
   for (const n of document.querySelectorAll('[data-on]')) n.hidden = n.dataset.on !== to.name;
-  for (const a of document.querySelectorAll('#tabs a')) a.toggleAttribute('aria-current', a.hash === linkTo(to.name) || (to.name === 'cover' && !a.hash));
+  let tab = to.about && page.dataset.clip !== undefined ? 'cover' : to.name; // the tab it is under: on a computer they always show
+  while (pages[tab].dataset.up) tab = pages[tab].dataset.up;
+  for (const a of document.querySelectorAll('#tabs a')) a.toggleAttribute('aria-current', a.hash === linkTo(tab) || (tab === 'cover' && !a.hash));
+  if (Date.now() - said > 1500) say(''); // it was about the page before
   scrollTo(0, back ? spots[to.name] || 0 : 0);
 }
 /** Runs the opening step again, after something on the page changed. */
@@ -85,6 +89,7 @@ let timer = 0;
 export function say(text, undo, stay = false) {
   clearTimeout(timer);
   $('says').replaceChildren();
+  said = text && !stay ? Date.now() : Infinity;
   if (!text) return;
   $('says').append(el('span', { textContent: text }));
   if (undo) {

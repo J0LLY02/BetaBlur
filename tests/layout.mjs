@@ -1,12 +1,12 @@
-// Opens every page as a Pixel 10a, also with larger text and display sizes, and looks for anything cut off or out of reach.
-// node tests/layout.mjs <chrome> <outDir> <short clip> <clip over 90 seconds>
+// Opens every page as a Pixel 10a, also with larger text and display sizes, and as a computer, and looks for anything cut off or out of reach.
+// node tests/layout.mjs <chrome> <outDir> <short clip> <clip over 90 seconds>. ONLY=computer does just that one.
 import {createRequire} from 'node:module';const {chromium}=createRequire(import.meta.url)('playwright');
-import http from 'node:http';import fs from 'node:fs';import {PHONE} from './phone.mjs';
+import http from 'node:http';import fs from 'node:fs';import {COMPUTER,PHONE} from './phone.mjs';
 const R=new URL('..',import.meta.url).pathname;const [,,C,out,clip,clip2]=process.argv;let bad=0;fs.mkdirSync(out,{recursive:true});
 const s=http.createServer((q,r)=>{const f=R+(new URL(q.url,'http://x').pathname.slice(1)||'index.html');if(!fs.existsSync(f))return r.writeHead(404).end();const b=fs.readFileSync(f);r.writeHead(200,{'content-type':{html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',wasm:'application/wasm'}[f.split('.').pop()]||'application/octet-stream','content-length':b.length}).end(b)}).listen(0);
 const base=`http://localhost:${s.address().port}/`;const b=await chromium.launch({executablePath:C});
-for(const [label,w,h,font] of [['normal',411,860,17],['bigdisplay',360,752,17],['bigtext',411,860,24],['both',360,752,24],['side',860,411,17]]){
-const x=await b.newContext({...PHONE,deviceScaleFactor:1,viewport:{width:w,height:h}});await x.route(/redgifs\.com/,(r)=>r.fulfill({contentType:'text/html',body:'x'}));
+for(const [label,w,h,font] of [['normal',411,860,17],['bigdisplay',360,752,17],['bigtext',411,860,24],['both',360,752,24],['side',860,411,17],['computer',1280,860,17]].filter(([l])=>l.includes(process.env.ONLY||''))){
+const x=await b.newContext({...(label==='computer'?{...COMPUTER,hasTouch:true}:PHONE),bypassCSP:true,deviceScaleFactor:1,viewport:{width:w,height:h}});await x.route(/redgifs\.com/,(r)=>r.fulfill({contentType:'text/html',body:'x'}));
 const p=await x.newPage();p.on('pageerror',(e)=>{bad++;console.log('FAIL page error',e.message)});
 const cdp=await x.newCDPSession(p);await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{bottom:24,top:0}}).catch((e)=>console.log(e.message));
 await p.goto(base);await p.waitForFunction(()=>document.body.dataset.ready==='1');await p.addStyleTag({content:`:root{font-size:${font}px!important}`});

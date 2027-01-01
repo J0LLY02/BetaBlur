@@ -28,7 +28,7 @@ test('any clip preset goes with any style preset, whichever comes first', () => 
 });
 
 test('presets know when they are not on', () => {
-  assert.equal(presetOn({ ...DEFAULTS, pixel: 9 }, named('Pixelated default')), false);
+  assert.equal(presetOn({ ...DEFAULTS, pixel: 9 }, named('Pixelate default')), false);
   assert.equal(presetOn(withPreset(DEFAULTS, named('BBC scene')), named('BBC blowjob')), false);
   assert.equal(presetOn({ ...DEFAULTS, reverse: true }, named('BBC scene')), false);
 });

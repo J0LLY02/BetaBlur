@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LABELS, leaveClothes } from '../js/covers.js';
 import { glassAt, isCut } from '../js/body.js';
 import { jumped, sureOf } from '../js/body.js';
-import { bareBelly, note, otherColour, steady } from '../js/steady.js';
+import { bareBelly, note, otherColour, printedFaces, steady } from '../js/steady.js';
 
 const N = 256;
 const id = (name) => LABELS.indexOf(name);
@@ -13,9 +13,11 @@ const box = { x: 0.3, y: 0.3, w: 0.3, h: 0.2 };
 const at = (x, y) => Math.floor(y * N) * N + Math.floor(x * N);
 const within = (x, y, b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
 
-/** Looks of a woman in the middle of the picture. `paint(i, x, y)` gives [colour, skin 0..15] or nothing for plain skin. */
-function looks(count, paint, detsOf = () => []) {
+/** Looks of a woman in the middle of the picture. `paint(i, x, y)` gives [colour, skin 0..15, hair 0..1] or nothing for plain skin. `room(i, x, y)`: the colour beside her, and how much it is taken for skin. */
+function looks(count, paint, detsOf = () => [], room = () => [[60, 70, 120], 0]) {
+  let before = null;
   return Array.from({ length: count }, (_, i) => {
+    const head = new Float32Array(N * N);
     const px = new Uint8ClampedArray(N * N * 4);
     const person = new Float32Array(N * N);
     const skin = new Uint8Array(N * N);
@@ -23,12 +25,14 @@ function looks(count, paint, detsOf = () => []) {
       const x = (k % N) / N;
       const y = Math.floor(k / N) / N;
       const her = x > 0.2 && x < 0.8;
-      const [colour, bare] = (her && paint(i, x, y)) || (her ? [[200, 140, 115], 15] : [[60, 70, 120], 0]);
+      const [colour, bare, hair = 0] = (her && paint(i, x, y)) || (her ? [[200, 140, 115], 15] : room(i, x, y));
       px.set([...colour, 255], k * 4);
-      person[k] = her ? 1 : 0;
+      person[k] = her || bare > 8 ? 1 : 0;
+      head[k] = hair;
       skin[k] = bare << 4;
     }
-    const seen = note(px, person, new Float32Array(N * N), skin, detsOf(i));
+    const seen = note(px, person, head, skin, detsOf(i), before);
+    before = px;
     return { t: i / 15, w: 64, h: 64, p: new Uint8Array(64 * 64).fill(0xf0), him: null, cut: false, skin, seen };
   });
 }
@@ -151,4 +155,67 @@ test('what the looks on both sides saw is not lost in the one between, what only
   const half = sureOf(look(14, 14, 0), look(0, 0, 3), look(13, 1, 0));
   assert.deepEqual([...half.skin].map((v) => v >> 4), [13, 1, 3]);
   assert.ok(half.person[0] > 0.8);
+});
+
+const skinAt = (look, x, y) => look.skin[at(x, y)] >> 4;
+test('hair an arm went past is not skin, though it has the colour of skin in shade', () => {
+  const hair = { x: 0.3, y: 0.1, w: 0.2, h: 0.2 };
+  // An arm is in front of it in every look but one.
+  const b = steady(looks(15, (i, x, y) => within(x, y, hair) && i === 7 && [[120, 76, 58], 1, 0.9]));
+  assert.ok(skinAt(b[7], 0.4, 0.2) < 5);
+});
+test('the wall an arm just left is not skin, a leg that was there all along is', () => {
+  const beside = { x: 0.84, y: 0.3, w: 0.1, h: 0.4 };
+  const cream = [205, 175, 150]; // close to her colour
+  // Her arm waves past a cream wall: there in most looks, gone in the one between.
+  const wall = steady(looks(15, () => null, () => [], (i, x, y) => (within(x, y, beside) && i !== 7 ? [[200, 140, 115], 15] : [cream, 0])));
+  assert.ok(skinAt(wall[7], 0.89, 0.5) < 5);
+  // The same place, looking the same all the while: it was only missed.
+  const leg = steady(looks(15, () => null, () => [], (i, x, y) => (within(x, y, beside) ? [[200, 140, 115], i === 7 ? 0 : 15] : [[60, 70, 120], 0])));
+  assert.ok(skinAt(leg[7], 0.89, 0.5) > 8);
+});
+test('a face printed on a top is not hers, a real one in front of it is', () => {
+  const skin = () => new Uint8Array(N * N).fill((3 << 4) | 6);
+  const top = { c: CLOTHED, s: 0.7, ...box };
+  const print = skin();
+  printedFaces(print, [top]);
+  assert.equal(print[at(0.4, 0.4)], 3 << 4);
+  assert.equal(print[at(0.8, 0.8)], (3 << 4) | 6);
+  const real = skin();
+  printedFaces(real, [top, { c: id('FACE_FEMALE'), s: 0.5, ...box, y: 0.15 }]);
+  assert.equal(real[at(0.4, 0.4)], (3 << 4) | 6);
+  const bare = skin();
+  printedFaces(bare, [top, { ...top, c: BARE, s: 0.6 }]);
+  assert.equal(bare[at(0.4, 0.4)], (3 << 4) | 6);
+});
+
+const TOP = { x: 0.34, y: 0.34, w: 0.22, h: 0.12 };
+const dressedAs = (colour, missed) => looks(40, (i, x, y) => within(x, y, TOP) && [colour, missed(i) ? 14 : 0], () => [{ c: CLOTHED, s: 0.75, ...box }]);
+const isWorn = (look, x, y) => !!(look.worn?.[at(x, y) >> 3] >> (at(x, y) & 7) & 1);
+test('clothes taken for skin for a whole second are still clothes, by their colour', () => {
+  const b = steady(dressedAs([30, 150, 190], (i) => i >= 12 && i < 27)); // a blue top
+  for (const i of [5, 14, 19, 25]) {
+    assert.ok(skinAt(b[i], 0.45, 0.4) < 3, `look ${i}`);
+    assert.ok(isWorn(b[i], 0.45, 0.4));
+    assert.ok(skinAt(b[i], 0.45, 0.48) > 12, 'the skin below it is skin');
+    assert.ok(!isWorn(b[i], 0.45, 0.48));
+  }
+});
+test('what has the colour of skin, or of a nipple, is never taken for clothes', () => {
+  for (const colour of [[200, 140, 115], [150, 88, 78], [215, 130, 125], [120, 76, 62], [235, 180, 155]]) {
+    const b = steady(dressedAs(colour, (i) => i >= 12 && i < 27));
+    assert.ok(!isWorn(b[19], 0.45, 0.4), String(colour));
+    assert.ok(skinAt(b[19], 0.45, 0.4) > 12, String(colour));
+  }
+});
+test('nothing is taken for clothes where she is seen bare', () => {
+  const b = steady(looks(40, (i, x, y) => within(x, y, TOP) && [[30, 150, 190], i % 2 ? 14 : 0], (i) => [{ c: CLOTHED, s: 0.75, ...box }, ...(i % 4 === 0 ? [{ c: BARE, s: 0.7, ...box }] : [])]));
+  assert.ok(!b.some((look) => look.worn));
+});
+test('glass leaves alone what both looks around know she wears', () => {
+  const b = steady(dressedAs([30, 150, 190], () => false));
+  const g = glassAt(b, b[10].t + 0.01, { boxes: [] });
+  const j = ((N - 1 - Math.floor(0.4 * N)) * N + Math.floor(0.45 * N)) * 4;
+  assert.equal(g[j], 0);
+  assert.equal(g[j + 2], 150);
 });

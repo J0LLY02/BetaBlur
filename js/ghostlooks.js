@@ -4,7 +4,7 @@
 import { VideoSampleSink } from '../lib/mediabunny/mediabunny.min.mjs';
 import { apart, createKeeper, createRoom, jumped, mendBodies, sceneOf, sureOf, tinyOf } from './body.js';
 import { settled } from './covers.js';
-import { bareBelly, note, otherColour, steady } from './steady.js';
+import { bareBelly, note, otherColour, printedFaces, steady } from './steady.js';
 import { between, greys, rushed } from './motion.js';
 
 const N = 256;
@@ -21,12 +21,13 @@ export function createPool() {
   const stats = {};
   let hands = 0;
   let over = null; // why nobody is left
+  let wake = [];
   const pump = () => {
     while (queue.length && idle.length) {
       const who = idle.shift();
       const job = queue.shift();
       const began = performance.now();
-      who.read(job.px).then((r) => {
+      who.read(job.picture).then((r) => {
         const s = stats[who.name] ??= { n: 0, ms: 0 };
         s.n++;
         s.ms += performance.now() - began;
@@ -39,19 +40,22 @@ export function createPool() {
         else { over = e; job.reject(e); for (const j of queue.splice(0)) j.reject(e); }
       }).finally(pump);
     }
+    if (idle.length || over) for (const w of wake.splice(0)) w();
   };
   const pool = {
     stats,
     trouble: '',
     /** `first`: give this one work before the others. */
     add(name, read, first = false) { hands++; over = null; idle.push({ name, read, first }); pump(); },
+    /** Waits until somebody has nothing to do. */
+    async free() { while (!idle.length && !over) await new Promise((r) => { wake.push(r); }); },
     /** `t`: when in the clip it is. The earliest go first, as the rest is waiting for them. */
-    look(px, t = 0) {
+    look(picture, t = 0) {
       if (over) return Promise.reject(over);
       return new Promise((resolve, reject) => {
         let at = queue.length;
         while (at && queue[at - 1].t > t) at--;
-        queue.splice(at, 0, { px, t, resolve, reject });
+        queue.splice(at, 0, { picture, t, resolve, reject });
         pump();
       });
     },
@@ -99,6 +103,7 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
   let last = null; // the last frame looked at
   let waiting = []; // frames after it, not looked at
   let held = 0;
+  let before = null; // the picture of the look finished last
   let wrong = null;
   let done = Promise.resolve();
   let wake = () => {};
@@ -107,9 +112,11 @@ export async function ghostLooks({ input, track, audio, info, data, pool, progre
     while (near < data.frames.length - 1 && Math.abs(data.frames[near + 1].t - f.t) <= Math.abs(data.frames[near].t - f.t)) near++;
     const body = keep(f, seen[near].dets);
     body.skin = f.skin.slice(); // put right below, while others may still be going by what was seen
+    printedFaces(body.skin, seen[near].dets);
     otherColour(f.px, body.skin, seen[near].dets);
     bareBelly(f.px, f.person, f.head, body, seen[near].dets);
-    body.seen = note(f.px, f.person, f.head, body.skin, seen[near].dets);
+    body.seen = note(f.px, f.person, f.head, body.skin, seen[near].dets, before);
+    before = f.px;
     bodies.push({ t: f.t, ...body, scene: sceneOf(f.px, info.width, info.height) });
     if (f.view) room.add(f.view, body);
     held--;

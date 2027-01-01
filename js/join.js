@@ -119,7 +119,7 @@ export async function makePmv(items, music, keep, using, report) {
     }
     const quality = new Quality({ bitrate });
     const hardwareAcceleration = careful ? 'prefer-software' : 'no-preference';
-    if (!(await canEncodeVideo('avc', { width: W, height: H, quality, hardwareAcceleration }))) throw using.fail(`Chrome on this ${device} cannot save video at this size (${W} x ${H}).`);
+    if (!(await canEncodeVideo('avc', { width: W, height: H, quality, hardwareAcceleration }))) throw using.fail(`Chrome on this ${device} cannot save video at this size (${W} x ${H}). Use smaller clips.`);
     const canvas = new OffscreenCanvas(W, H);
     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: careful });
     const small = new OffscreenCanvas(24, 24).getContext('2d', { alpha: false, willReadFrequently: careful });

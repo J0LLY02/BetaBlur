@@ -25,6 +25,33 @@ export function spread(a, w, h, r) {
   return out;
 }
 
+let todo = new Int32Array(0); // spots still to look round, kept as this runs for every frame
+/** Joined-up pieces of p above `floor`: the piece each spot is in (0: none), and how big each is. */
+export function pieces(p, w, floor) {
+  const mark = new Int32Array(p.length);
+  const sizes = [0];
+  if (todo.length < p.length) todo = new Int32Array(p.length);
+  for (let i = 0; i < p.length; i++) {
+    if (mark[i] || p[i] <= floor) continue;
+    const id = sizes.length;
+    let n = 0;
+    let size = 0;
+    const go = (j) => { if (!mark[j] && p[j] > floor) { mark[j] = id; todo[n++] = j; } };
+    go(i);
+    while (n) {
+      const k = todo[--n];
+      size++;
+      const x = k % w;
+      if (x > 0) go(k - 1);
+      if (x < w - 1) go(k + 1);
+      if (k >= w) go(k - w);
+      if (k + w < p.length) go(k + w);
+    }
+    sizes.push(size);
+  }
+  return { mark, sizes };
+}
+
 const BINS = 12;
 export function histogram(bins, weight) {
   const h = new Float32Array(BINS ** 3);

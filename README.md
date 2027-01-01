@@ -18,7 +18,7 @@ For a video over 90 seconds, choose **Cover all of it** or **Pick a part**. On a
 
 **Never cover men** (on by default) keeps covers off men's genitals and chests, and off faces that look male. Where he overlaps something covered, his outline is cut out of the cover. If his outline is unclear, her genitals stay covered. It works from body parts and from colours that differ from what is around them, for all men alike.
 
-**Glass** turns skin and face to clear glass and leaves hair and clothes alone. The room bends through it, and her own light and shade become shine, so her shape still reads but no skin is left. Ticked parts turn to glass even where the skin outline misses them, unless the spot is clearly clothed, such as a bikini top. It needs a graphics chip. Glass uses its own best settings (`FOR_GLASS` in `js/covers.js`) and locks the rest, and yours come back with any other style. **Solid** hides the whole body in one colour. With Solid, **Keep head** leaves her head showing.
+**Glass** turns skin and face to clear glass and leaves hair and clothes alone. The room bends through it, and her own light and shade become shine, so her shape still reads but no skin is left. Ticked parts turn to glass even where the skin outline misses them, unless the spot is clearly clothed, such as a bikini top. What she is known to wear is remembered by its colours for a second or two, so a hand in front or a face printed on a top does not turn it to glass. It needs a graphics chip. Glass uses its own best settings (`FOR_GLASS` in `js/covers.js`) and locks the rest, and yours come back with any other style. **Solid** hides the whole body in one colour. With Solid, **Keep head** leaves her head showing.
 
 **Find** has the sites. **RedGIFs**, **PMVHaven** and **HypnoTube** open those sites in Chrome, where you can stay logged in. PMVHaven and HypnoTube have their own download buttons for members. The **RedGIFs downloader** page shows ripredgifs.com inside the app. Nothing is loaded from it until you open that page, and it cannot see your clips.
 
@@ -29,7 +29,7 @@ For a video over 90 seconds, choose **Cover all of it** or **Pick a part**. On a
 | Path | What it is |
 | --- | --- |
 | `index.html`, `style.css`, `js/` | The site. There is no build step. Each page is a `data-page` section in `index.html`, opened by a link such as `#style`, so the phone's back button works (`js/pages.js`). |
-| `sw.js`, `manifest.webmanifest`, `icons/` | Home screen, offline use, and sharing in from the gallery |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Home screen, offline use, and sharing in from the gallery. The app opens with no internet after one visit; what finds the parts is kept the first time a clip is made. |
 | `icons/logo-*.png` | The logo: an AI-made drawing of nobody real, with the name on a block bar |
 | `models/320n.onnx` | Detector from the `nudenet` 3.4.2 PyPI package. Its licence file is AGPL-3.0. |
 | `models/640m.onnx` | The bigger NudeNet detector, for computers only. AGPL-3.0. Weights stored as 16-bit. |

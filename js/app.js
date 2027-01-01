@@ -9,13 +9,13 @@ import { addFavourites, isFavourite, posterOf } from './favourites.js';
 import { createLeft, inWords } from './left.js';
 import { addLinks, isClip, isOn, isRedgifs, linksIn, setLinks, waiting } from './links.js';
 import { setUpLooks } from './looks.js';
-import { $, el, go, goBack, goHome, here, linkTo, onPage, refreshPage, say, showPage } from './pages.js';
+import { $, el, go, goHome, here, linkTo, onPage, refreshPage, say, showPage } from './pages.js';
 import { setUpPmv } from './pmv.js';
 import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.2.5';
+export const VERSION = '1.3';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -58,6 +58,7 @@ function report(title, details, holder = $('alerts')) {
     ...Object.entries(details).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`),
     ...phoneFacts(),
   ].join('\n');
+  if ([...holder.querySelectorAll('.alert pre')].some((p) => p.textContent === text)) return; // once is enough
   const pre = el('pre', { textContent: text });
   const copy = copyButton('Copy details', text, pre);
   const box = el('div', { className: 'alert' },
@@ -86,13 +87,19 @@ const flag = {
   get: () => { try { return localStorage.getItem(crashKey); } catch { return null; } },
 };
 
+// Finished clips are kept in a folder of this window's own. While it is open it holds a lock of the same name,
+// so another window knows to leave that folder alone.
+const folder = `finished-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+navigator.locks?.request(folder, () => new Promise(() => {})).catch(() => {});
+
 let alive = false; // the engine has started
 let starts = 0; // tries since it last did
 function startWorker() {
   alive = false;
   starts++;
-  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module', name: folder });
   worker.onmessage = ({ data }) => onWorker(data);
+  if (document.hidden) worker.postMessage({ type: 'hidden', hidden: true }); // it may be one started in the background
   worker.onerror = (e) => {
     e.preventDefault?.();
     const clip = busy?.list[busy.index];
@@ -100,8 +107,7 @@ function startWorker() {
     const dead = !alive && starts > 1;
     worker.terminate();
     if (!dead) startWorker();
-    finishRun();
-    if (clip) { clip.state = 'error'; showError(clip, error); }
+    if (clip && !unplanned(clip)) { clip.state = 'error'; showError(clip, error); }
     if (dead) report('The video engine could not start. Update Chrome, then reload this page.', { error: e.message, where: `${e.filename}:${e.lineno}` });
     // Nothing may be left waiting for the old one.
     for (const answer of asked.values()) answer({ error });
@@ -113,6 +119,8 @@ function startWorker() {
         worker.postMessage({ type: 'probe', id: c.id, file: c.file });
       } else if (c.state === 'checking') { c.state = 'error'; showError(c, { ...error, stage: 'opening' }); }
     }
+    if (dead) stopped(busy?.index + 1);
+    else advance(); // the others can still be made
   };
 }
 
@@ -149,7 +157,7 @@ function showPicture(clip, picture) {
 /** `stay`: they came by themselves, so do not leave the page that is open. */
 function addFiles(list, stay = false) {
   for (const file of list) {
-    if (!file.size) { report('One of those files is empty.', {}); continue; }
+    if (!file.size) { report('One of those files is empty. Download it again, then pick it.', {}); continue; }
     const clip = addCard(file, { state: 'checking' });
     worker.postMessage({ type: 'probe', id: clip.id, file });
   }
@@ -165,6 +173,7 @@ for (const id of ['recent', 'web-add']) $(id).addEventListener('click', warm);
 // The phone's picker is on top of the page. Opening the page again now would lose what is picked,
 // so it never updates itself meanwhile, and it says so if Android closed it to make room.
 let picking = false;
+let newer = false; // a newer version is out, and this one could not be swapped for it yet
 let arriving = false; // something was picked, and the phone is handing it over
 let unanswered = 0;
 const pickKey = 'clip-cover-picking';
@@ -250,6 +259,7 @@ function refresh() {
   for (const c of clips) c.li.classList.toggle('making', making(c));
   refreshPage('clip');
   $('save-all').hidden = isPhone || clips.filter((c) => c.out).length < 2;
+  $('update').hidden = !newer || !!busy;
   $('to-pmv').hidden = !clips.some((c) => c.out && !c.pmv);
   const make = $('go');
   make.classList.toggle('stop', !!busy);
@@ -288,14 +298,20 @@ function showError(clip, error) {
   clip.status.textContent = 'Not finished';
   clip.body.replaceChildren();
   const phone = /memory|allocation|quota|QuotaExceeded/i.test(error.message || '');
-  report(error.friendly || (phone
+  const damaged = /decod|bitstream/i.test(error.message || '');
+  const offline = !navigator.onLine && /fetch|import|load/i.test(error.message || '');
+  report(error.friendly || (offline ? 'Betablur needs the internet the first time it does this, to get what it works with. Go online, then try again.' : phone
     ? 'There is no room left. Close other apps, free up some storage, then try again.'
+    : damaged ? 'Part of this clip could not be read, so it may be damaged. Download it again, or trim it to the part that plays.'
     : 'This clip could not be finished. Tap Copy details and paste them to Claude.'),
   {
     error: error.message, stage: error.stage, engine: error.engine,
     clip: clip.info ? `${clip.info.codec} ${clip.info.width}x${clip.info.height} turned ${clip.info.rotation}, ${clip.info.duration.toFixed(1)}s, sound ${clip.info.audio}, ${(clip.file.size / 1e6).toFixed(1)} MB` : `${clip.file.type || 'unknown type'}, ${(clip.file.size / 1e6).toFixed(1)} MB`,
     stack: error.stack,
   }, clip.body);
+  if (clip.info || clip.length) return;
+  clip.pic.hidden = true; // nothing can be done with it
+  clip.body.querySelector('.alert')?.append(el('button', { className: 'quiet', textContent: 'Remove it', onclick: () => removeClip(clip) }));
 }
 
 // ---------- running ----------
@@ -343,6 +359,11 @@ function next() {
     worker.postMessage({ type: 'run', id: clip.id, settings: {}, manual: [], pmv: clip.pmv() });
     return;
   }
+  if (clip.planning) {
+    clip.status.textContent = 'Getting it ready to change…';
+    worker.postMessage({ type: 'run', id: clip.id, file: clip.file, settings: clip.used, manual: [], planOnly: true });
+    return;
+  }
   takeChecked(clip);
   clip.marks = clip.manual; // more may be drawn meanwhile
   clip.asked = structuredClone(settingsOf(clip));
@@ -351,6 +372,14 @@ function next() {
   worker.postMessage({
     type: 'run', id: clip.id, file: clip.file, settings: clip.full ? { ...clip.asked, background: true } : clip.asked, manual: clip.manual.map((m) => ({ ...m })), full: !!clip.full, lean: busy.list.length > 3,
   });
+}
+/** Puts a clip back as it was before getting it ready to change. False if that was not going on. */
+function unplanned(clip) {
+  if (!clip.planning) return false;
+  clip.state = 'done';
+  clip.status.textContent = clip.planning.status;
+  clip.planning = null;
+  return true;
 }
 /** Covers agreed to in the quick check become hand-made covers. */
 function takeChecked(clip) {
@@ -369,6 +398,16 @@ function finishRun() {
   if (held) { held = false; takeFiles(true).catch(notArrived); }
   if (sent.length) addFiles(sent.splice(0), true);
 }
+/** Lets go of those still to be made, from number `from` on. */
+function stopped(from) {
+  for (const c of busy?.list.slice(from) || []) {
+    if (unplanned(c)) continue;
+    c.state = 'ready';
+    c.status.textContent = c.full && c.reached ? `Stopped at ${Math.floor(c.reached * 97)}%. It carries on from there.` : 'Stopped';
+    if (c.pmv) offerPmv(c);
+  }
+  if (busy) finishRun();
+}
 /** Says how a batch went, and leaves it on the page. */
 function sumUp({ list: made, save }) {
   const list = [...new Set(made)]; // some are made again
@@ -379,18 +418,22 @@ function sumUp({ list: made, save }) {
 }
 function advance() {
   if (!busy) return;
+  if (busy.stopping) { stopped(busy.index + 1); return; } // tapped as the last one was finishing
   if (++busy.index < busy.list.length) { next(); return; }
   if (busy.many) sumUp(busy);
+  if (here() !== 'cover') say(busy.list.every((c) => c.state === 'done') ? 'All done. Your clips are under Cover.' : 'Finished, but a clip had a problem. See under Cover.');
   finishRun();
 }
 
 const STAGE = { model: ['Getting ready', 0, 5], find: ['Finding what to cover', 5, 30], body: ['Finding her outline', 30, 50], follow: ['Following your marks', 50, 60], export: ['Making the new clip', 60, 100], make: ['Covering your clip', 5, 100], long: ['Covering your video', 0, 97], join: ['Putting it together', 97, 100], pmv: ['Making your PMV', 0, 100] };
 function setProgress(stage, p) {
+  if (busy.stopping) return;
   const [name, a, b] = STAGE[stage];
   const pct = a + (b - a) * p;
   const n = busy.list.length;
   const total = (busy.index * 100 + pct) / n;
   $('fill').style.transform = `scaleX(${total / 100})`;
+  $('track').ariaValueNow = Math.floor(total);
   $('stage').textContent = n > 1 ? `Clip ${busy.index + 1} of ${n}: ${name.toLowerCase()}` : name;
   $('percent').textContent = `${Math.floor(total)}%`;
   const clip = busy.list[busy.index];
@@ -402,6 +445,7 @@ function setProgress(stage, p) {
 
 function stop() {
   if (!busy) return;
+  busy.stopping = true;
   worker.postMessage({ type: 'stop' });
   $('stage').textContent = 'Stopping…';
   $('left').textContent = '';
@@ -423,6 +467,7 @@ function onWorker(m) {
   if (m.type === 'outlined') { asked.get(m.id)?.(m); asked.delete(m.id); return; }
   if (m.type === 'cutting') { if (clip) clip.status.textContent = `Trimming… ${Math.floor(m.p * 100)}%`; return; }
   if (m.type === 'cut') { if (clip) trimmed(clip, m); return; }
+  if (m.type === 'waiting' && busy?.stopping) return;
   if (m.type === 'waiting') { $('stage').textContent = 'Paused by Android'; $('left').textContent = ''; background.say('Paused. Open Betablur to carry on.'); return; }
   if (m.type === 'ready') { alive = true; starts = 0; document.body.dataset.ready = '1'; return; }
   if (!clip) return; // it was removed
@@ -451,6 +496,11 @@ function onWorker(m) {
     prepare(clip);
     if (busy?.many && (clip.rejoin || !clip.part)) join(clip);
     clip.rejoin = false;
+  } else if (m.type === 'done' && clip.planning) {
+    unplanned(clip);
+    clip.plan = m.plan;
+    advance();
+    if (here() === 'cover') edit(clip);
   } else if (m.type === 'done') {
     clip.state = 'done';
     if (clip.pmv) showPmv(clip, m);
@@ -458,10 +508,14 @@ function onWorker(m) {
     if (busy?.save && clip.out) clip.body.querySelector('a[download]').click();
     advance();
   } else if (m.type === 'stopped') {
-    for (const c of busy?.list.slice(busy.index) || []) { c.state = 'ready'; c.status.textContent = c.full && c.reached ? `Stopped at ${Math.floor(c.reached * 97)}%. It carries on from there.` : 'Stopped'; if (c.pmv) offerPmv(c); }
-    finishRun();
+    stopped(busy?.index);
   } else if (m.type === 'error') {
     const running = clip.state === 'working';
+    if (unplanned(clip)) {
+      report('This clip could not be got ready to change. Close other apps, then try again.', { error: m.error.message, stage: m.error.stage, engine: m.error.engine, stack: m.error.stack });
+      advance();
+      return;
+    }
     clip.state = 'error';
     showError(clip, m.error);
     if (clip.pmv) clip.body.append(el('button', { className: 'button', textContent: 'Try again', onclick: () => run([clip]) }));
@@ -495,13 +549,28 @@ const tookFor = (clip) => {
   const s = Math.max(1, Math.round((Date.now() - clip.began) / 1000));
   return s < 60 ? `${s} ${s === 1 ? 'second' : 'seconds'}` : `${secs(s)} minutes`;
 };
+// Chrome on a phone only allows so many videos on a page, and each takes memory: load those near the screen.
+const nearby = new IntersectionObserver((list) => {
+  for (const { target: video, isIntersecting } of list) {
+    if (!video.isConnected) nearby.unobserve(video);
+    if (isIntersecting && !video.src) video.src = video.dataset.src + (video.dataset.at ? `#t=${video.dataset.at}` : '');
+    else if (!isIntersecting && video.src && video.paused) {
+      video.dataset.at = video.currentTime || '';
+      video.removeAttribute('src');
+      video.load();
+    }
+  }
+}, { rootMargin: '100% 0px' });
 /** Keeps a finished video, and gives what is needed to watch, save and share it. */
-function finished(clip, file, name) {
+function finished(clip, file, name, shape) {
   if (clip.url) URL.revokeObjectURL(clip.url);
   const out = new File([file], name, { type: 'video/mp4' });
   clip.out = out;
   clip.url = URL.createObjectURL(out);
-  const video = el('video', { src: clip.url, controls: true, playsInline: true, loop: true, preload: 'metadata' });
+  const video = el('video', { controls: true, playsInline: true, loop: true, preload: 'metadata' });
+  video.dataset.src = clip.url;
+  video.style.aspectRatio = `${shape.width} / ${shape.height}`; // the page does not jump as it loads
+  nearby.observe(video);
   const save = el('a', { className: 'button', href: clip.url, download: name, textContent: 'Save' });
   const share = el('button', { className: 'button', textContent: 'Share' });
   share.onclick = async () => {
@@ -518,7 +587,7 @@ function showPmv(clip, m) {
   clip.info = m.info;
   clip.result = null;
   clip.status.textContent = `Done in ${tookFor(clip)}. ${secs(m.info.duration)} long.`;
-  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name), postLink(clip));
+  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name, m.info), postLink(clip));
 }
 const offerPmv = (clip) => clip.body.replaceChildren(el('button', { className: 'button', textContent: 'Make it', onclick: () => run([clip]) }));
 
@@ -541,8 +610,8 @@ onPage('check', (id) => {
 
 function showResult(clip, m) {
   const base = (clip.file.name || 'clip').replace(/\.[^.]+$/, '').replace(/[^\w .-]+/g, '_') || 'clip';
-  const film = finished(clip, m.file, `${base}-covered.mp4`);
-  clip.plan = m.plan;
+  const film = finished(clip, m.file, `${base}-covered.mp4`, m.info);
+  clip.plan = m.plan; // null after a big batch of Glass or Solid: outlines take too much memory to keep them all
   clip.used = clip.full ? structuredClone(settingsOf(clip)) : clip.asked;
   clip.marks.forEach((mark, i) => { if (m.paths[i]) mark.path = m.paths[i]; });
   const { file: _, plan: __, paths: ___, ...rest } = m;
@@ -580,7 +649,7 @@ onPage('clip', (id) => {
   if (making(clip)) { $('clip-rows').replaceChildren(el('p', { className: 'row', textContent: 'It is being made now. You can change it when it is done.' })); return; }
   $('clip-rows').replaceChildren(...[
     clip.info && !clip.pmv ? el('a', { className: 'row', href: linkTo('own', clip.id) }, 'Settings for this clip', el('span', { className: 'now', textContent: clip.own ? 'Its own' : 'Usual' })) : null,
-    clip.plan && clip.info && !clip.full ? row('Add or remove covers', () => edit(clip)) : null,
+    clip.result && clip.info && !clip.full ? row('Add or remove covers', () => edit(clip)) : null,
     clip.length ? el('a', { className: 'row', href: linkTo('trim', clip.id), textContent: clip.whole ? 'Trim again' : 'Trim' }) : null,
     poster && !isFavourite(poster) ? row(`Add ${poster} to favourites`, () => {
       addFavourites([{ name: poster, link: `https://www.redgifs.com/users/${poster.toLowerCase()}` }]);
@@ -591,7 +660,15 @@ onPage('clip', (id) => {
     row('Remove this clip', () => { removeClip(clip); goHome(); }, 'row danger')].filter(Boolean));
 });
 function edit(clip) {
+  if (!clip.plan) { // it has to look for her outline again
+    if (busy) { say('You can change this one when the others are done.'); return; }
+    clip.planning = { status: clip.status.textContent };
+    goHome();
+    run([clip]);
+    return;
+  }
   takeChecked(clip);
+  worker.postMessage({ type: 'drawing' });
   openEditor(clip, { report, outline, follow, save: (c) => { goHome(); run([c]); } });
 }
 function removeClip(clip) {
@@ -759,6 +836,7 @@ let site = null;
 const TIPS = 'clip-cover-tips'; // messages closed for good
 let closed = [];
 try { closed = JSON.parse(localStorage.getItem(TIPS)) || []; } catch { /* storage is off */ }
+if (!Array.isArray(closed)) closed = [];
 function showTips() { for (const t of document.querySelectorAll('[data-tip]')) t.hidden = closed.includes(t.dataset.tip); }
 function setTip(tip, show) {
   closed = closed.filter((k) => k !== tip).concat(show ? [] : tip);
@@ -844,7 +922,8 @@ async function getLinks(text) {
       $('link-url').value = '';
     }
   } catch (err) {
-    report('That site does not let other apps fetch its videos. Save the video first, then tap Recent downloads.', { site: url.hostname, error: `${err.name}: ${err.message}` });
+    if (!navigator.onLine) report('There is no internet just now. Go online, then try that link again.', { site: url.hostname });
+    else report('That site does not let other apps fetch its videos. Save the video first, then tap Recent downloads.', { site: url.hostname, error: `${err.name}: ${err.message}` });
   } finally {
     button.disabled = false;
     linkButton();
@@ -916,6 +995,8 @@ if ('serviceWorker' in navigator) {
     // Until the page has finished opening, Chrome swaps pages instead of adding them, and going back from the next one would leave the app.
     const opened = document.readyState === 'complete' ? Promise.resolve() : new Promise((ok) => { addEventListener('load', () => setTimeout(ok), { once: true }); });
     opened.then(() => takeShared(search)).catch(notArrived);
+  } else if ('caches' in window) { // shared before, but the app was closed before it got to them
+    caches.open('shared-in').then(async (c) => { if ((await c.keys()).length) { await takeFiles(true); say('The clip you shared before is here now.'); } }).catch(() => {});
   }
 }
 // Clips from the RedGIFs button on a computer.
@@ -1001,7 +1082,8 @@ async function checkVersion() {
     sessionStorage.setItem('updated-to', `${latest} ${Date.now()}`);
     location.reload();
   } else {
-    $('update').hidden = !!busy;
+    newer = true;
+    refresh();
   }
 }
 $('update').onclick = () => location.reload();

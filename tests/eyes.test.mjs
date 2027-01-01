@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { eyeBar, fits } from '../js/eyes.js';
+import { bodyWay, eyeBar, fits } from '../js/eyes.js';
 import { DEFAULTS, EYES, boxesAt, buildTracks } from '../js/covers.js';
 
 // Taken from a clip of someone looking down: a face is seen both ways up, and the wrong way scored more.
@@ -42,4 +42,17 @@ test('a faint look that does not match the rest is left out', () => {
   const eye = (more) => ({ c: EYES, s: 0.6, x: 0.4, y: 0.3, w: 0.2, h: 0.05, long: 0.2, tall: 0.05, tilt: 0.2, ...more });
   const [tr] = buildTracks([eye(), eye({ faint: true, tilt: -2.1 }), eye({ faint: true, long: 0.31 }), eye({ faint: true, tilt: 0.2 - Math.PI }), eye()].map((d, i) => ({ t: i / 5, dets: [d] })), D);
   assert.deepEqual(tr.points.map((p) => p.t), [0, 0.6, 0.8]);
+});
+test('with hair over her eyes, her body says which way up her face is', () => {
+  const face = { x: 400, y: 200, w: 200, h: 260 };
+  const chest = { s: 0.7, x: 380, y: 560, w: 120, h: 120 };
+  // Taken from a clip: eyes where they are, and "eyes" at her mouth with a chin that points up. The wrong one scored as much or more.
+  const look = (s, ey, chin) => ({ s, size: 190, eyes: [[450, 200 + ey * 260], [550, 200 + ey * 260]], nose: [500, 200 + ey * 260 + chin * 50] });
+  const right = look(0.82, 0.32, 1);
+  const wrong = look(0.86, 0.57, -1);
+  assert.ok(fits(wrong, face) > fits(right, face));
+  assert.ok(fits(right, face, bodyWay(face, [chest])) > fits(wrong, face, bodyWay(face, [chest])));
+  assert.ok(fits(right, face, bodyWay(face, [])) > fits(wrong, face, bodyWay(face, [])), 'no body in view: the right way up');
+  const above = { ...chest, y: -100 }; // lying with her head towards the camera
+  assert.ok(fits(wrong, face, bodyWay(face, [above])) > fits(right, face, bodyWay(face, [above])));
 });

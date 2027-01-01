@@ -3,7 +3,7 @@ import {
   ALL_FORMATS, BlobSource, BufferTarget, CanvasSink, Conversion, Input, Mp4OutputFormat, Output,
   Quality, StreamTarget, VideoSampleSink, canEncodeAudio, canEncodeVideo,
 } from '../lib/mediabunny/mediabunny.min.mjs';
-import { createBodyFinder, createGpuReader, createKeeper, mendBodies, sameLook } from './body.js';
+import { createBodyFinder, createGpuFinder, createGpuReader, createKeeper, mendBodies, sameLook } from './body.js';
 import { LOOKAHEAD, isWhole, makeBrushes, makePlan, needsEyes, paintFrame, planKey, settled } from './covers.js';
 import { createCrew, crewSize, shareLooks } from './crew.js';
 import { createDetector } from './detector.js';
@@ -12,11 +12,11 @@ import { findDoubts } from './doubts.js';
 import { createPool, ghostLooks } from './ghostlooks.js';
 import { begun, clearOldParts, forgetParts, makeLong } from './long.js';
 import { makePmv } from './join.js';
-import { FOLLOW, followMark, outlineDrawing, outlineTap } from './marks.js';
+import { followThrough, outlineOf } from './marks.js';
 import { startScan } from './scan.js';
 
 const MAX_SECONDS = 90;
-const OUT_DIR = 'finished';
+const OUT_DIR = self.name || 'finished'; // this window's own, see app.js
 let detector = null;
 let crew = null; // helpers, for phones without a usable graphics chip
 let bodyFinder = null;
@@ -43,8 +43,9 @@ if (configure) {
   };
 }
 
+/** Says what to do next. `why`: the technical reason, for the details. */
 class UserError extends Error {
-  constructor(message) { super(message); this.friendly = true; }
+  constructor(message, why) { super(message); this.friendly = true; this.why = why; }
 }
 class Stopped extends Error {}
 class GraphicsLost extends Error {}
@@ -57,9 +58,9 @@ async function open(file, anyLength = false) {
   try {
     track = await input.getPrimaryVideoTrack();
   } catch (e) {
-    throw new UserError(`This file could not be read as a video. (${e?.message || e})`);
+    throw new UserError('This file could not be read as a video. Download it again, or pick another one.', e?.message || e);
   }
-  if (!track) throw new UserError('There is no video in this file.');
+  if (!track) throw new UserError('There is no video in this file, only sound or nothing. Pick another one.');
   const audio = await input.getPrimaryAudioTrack();
   const duration = await track.computeDuration();
   const info = {
@@ -74,7 +75,7 @@ async function open(file, anyLength = false) {
     throw new UserError(`This clip is ${Math.round(duration)} seconds long. The limit is ${MAX_SECONDS}. Tap Trim to pick the part you want.`);
   }
   if (!(await track.canDecode())) {
-    throw new UserError(`Chrome on this ${device} cannot play this kind of video (${info.codec || 'unknown type'}).`);
+    throw new UserError(`Chrome on this ${device} cannot play this kind of video (${info.codec || 'unknown type'}). Save a copy as a normal MP4 with a video app, then pick that.`);
   }
   return { input, track, audio, info };
 }
@@ -158,7 +159,7 @@ async function bodiesFor(file, scan, style, report = () => {}) {
   if (scan.body && scan.body.style === style) { scan.body.report = report; return scan.body.job; }
   const body = { style, report, cancelled: false };
   scan.body = body;
-  body.job = (style === 'glass' ? findGlass : findBodies)(file, scan, (s, p) => body.report(s, p), () => { if (body.cancelled) throw new Error('Outlines cancelled'); })
+  body.job = findOutlines(style, file, scan, (s, p) => body.report(s, p), () => { if (body.cancelled) throw new Error('Outlines cancelled'); })
     .finally(() => { if (scan.body === body) scan.body = null; });
   return body.job;
 }
@@ -193,45 +194,48 @@ async function alone(id, fn, style = null) {
   }
 }
 
-let chip = null; // the outline model on the graphics chip: a promise, or false if it is no good
-let chipGood = false; // its answers have been checked against the main chip's
-/** `main(px)` is asked once, to check it. */
-async function chipReader(main) {
-  if (chip === false) throw new Error('Not usable');
-  chip ??= createGpuReader();
+const chips = { // the outline models on the graphics chip. `get`: a promise, or false if it is no good. `good`: its answers have been checked
+  glass: { make: createGpuReader, get: null, good: false },
+  solid: { make: createGpuFinder, get: null, good: false },
+};
+/** `main(picture)` is asked once, to check it against the main chip. */
+async function chipLook(style, main) {
+  const chip = chips[style];
+  if (chip.get === false) throw new Error('Not usable');
+  chip.get ??= chip.make();
   try {
-    const read = await chip;
-    return async (px) => {
+    const look = await chip.get;
+    return async (picture) => {
       let seen;
       try {
-        seen = await read(px);
+        seen = await look(picture);
       } catch (e) {
-        chip = null; // taken away: try again for the next clip
+        chip.get = null; // taken away: try again for the next clip
         throw e;
       }
-      if (!chipGood) {
-        if (!sameLook(seen, await main(px))) {
-          chip = false;
+      if (!chip.good) {
+        if (!sameLook(seen, await main(picture))) {
+          chip.get = false;
           throw new Error('It gave wrong outlines');
         }
-        chipGood = true;
+        chip.good = true;
       }
       return seen;
     };
   } catch (e) {
-    chip = false;
+    chip.get = false;
     throw e;
   }
 }
 let helpless = false; // extra helpers failed here: do without
-/** Outlines for Glass: the graphics chip and the main chip's helpers all look at once. */
-async function findGlass(file, data, report, check, range = undefined) {
+/** Outlines for a whole-body style: the graphics chip and the main chip's helpers all look at once. */
+async function findOutlines(style, file, data, report, check, range = [0, Infinity]) {
   report('body', 0);
   const began = performance.now();
+  const glass = style === 'glass';
   const det = await getDetector();
   const pool = createPool();
   let trouble = det.gpuWorks ? '' : 'not usable'; // with the graphics chip
-  const own = async () => { bodyFinder ??= await createBodyFinder(det.kind === 'webgpu'); return bodyFinder; };
   // On phones where the graphics chip does the rest, helpers are only here for this.
   let extra = null;
   let team = null;
@@ -240,66 +244,62 @@ async function findGlass(file, data, report, check, range = undefined) {
   let opened = null;
   try {
     if (team) {
-      for (let i = 0; i < team.size; i++) pool.add('main chip', (px) => team.read(px));
+      const look = glass ? (px) => team.read(px) : (sample) => team.look(sample, { body: true });
+      for (let i = 0; i < team.size; i++) pool.add('main chip', look);
       // It may be the quicker one here even if it was not at finding parts.
-      if (det.gpuWorks) chipReader((px) => team.read(px)).then((read) => pool.add('graphics chip', read, true), (e) => { trouble = String(e?.message || e).slice(0, 150); });
+      if (det.gpuWorks) chipLook(style, look).then((l) => pool.add('graphics chip', l, true), (e) => { trouble = String(e?.message || e).slice(0, 150); });
     } else {
-      const finder = await own();
-      pool.add(finder.kind === 'webgpu' ? 'graphics chip' : 'main chip', (px) => finder.read(px));
+      bodyFinder ??= await createBodyFinder(det.kind === 'webgpu');
+      pool.add(bodyFinder.kind === 'webgpu' ? 'graphics chip' : 'main chip', glass ? bodyFinder.read : bodyFinder.infer);
     }
-    opened = await open(file, !!range);
-    const { followed, ...looks } = await ghostLooks({ ...opened, data, pool, check, range, progress: (p) => report('body', p) });
+    opened = await open(file, range[0] > 0 || range[1] < Infinity);
+    const looks = await (glass ? ghostLooks : wholeBodies)({ ...opened, data, pool, check, range, progress: (p) => report('body', p) });
     const who = Object.entries(pool.stats).map(([name, { n, ms }]) => `${name} ${n} at ${Math.round(ms / n)} ms`);
     trouble ||= pool.trouble;
     const busy = Object.values(pool.stats).reduce((sum, s) => sum + s.ms, 0) / ((performance.now() - began) * Math.max(1, team ? team.size + ('graphics chip' in pool.stats ? 1 : 0) : 1));
-    looks.note = `${[...who, `worked out ${followed}`, `helpers busy ${Math.round(busy * 100)}%`, looks.room ? 'still camera' : 'moving camera', ...(trouble ? [`graphics chip: ${trouble}`] : [])].join(', ')}, ${((performance.now() - began) / 1000).toFixed(1)} s`;
-    (data.looks ??= {}).glass = looks;
+    looks.note = `${[...who, ...(glass ? [`worked out ${looks.followed}`] : []), `helpers busy ${Math.round(busy * 100)}%`, ...(glass ? [looks.room ? 'still camera' : 'moving camera'] : []), ...(trouble ? [`graphics chip: ${trouble}`] : [])].join(', ')}, ${((performance.now() - began) / 1000).toFixed(1)} s`;
+    delete looks.followed;
+    (data.looks ??= {})[style] = looks;
   } catch (e) {
     check();
     if (!extra) throw e;
     helpless = true;
     extra.end();
     extra = null;
-    await findGlass(file, data, report, check, range);
+    await findOutlines(style, file, data, report, check, range);
   } finally {
     opened?.input.dispose();
     extra?.end();
   }
 }
 
-/** Outlines everyone for the whole-body style, about 12 times a second. */
-async function findBodies(file, data, report, check, range = [0, Infinity]) {
-  report('body', 0);
-  const det = await getDetector();
-  // The graphics chip may win at one model and lose at the other.
-  if (det.kind === 'webgpu' || !getCrew()) bodyFinder ??= await createBodyFinder(det.kind === 'webgpu', (p) => report('body', p * 0.1));
-  const team = bodyFinder?.kind === 'webgpu' ? null : getCrew();
-  if (!team) bodyFinder ??= await createBodyFinder(false);
-  const infer = team ? (sample) => team.look(sample, { body: true }) : (sample) => bodyFinder.infer(sample);
-  const { input, track, audio, info } = await open(file, range[0] > 0 || range[1] < Infinity);
+/** Outlines everyone for Solid, about 12 times a second. */
+async function wholeBodies({ input, track, audio, info, data, pool, check, range, progress }) {
   const ends = Math.min(range[1], info.duration);
+  const first = Math.max(range[0], await input.getFirstTimestamp(audio ? [track, audio] : [track]));
+  const every = Math.max(1, Math.round(data.fps / 12));
+  const keep = createKeeper(info.width, info.height);
+  const frames = settled(data.frames);
+  const bodies = [];
+  const under = []; // looks asked for, oldest first
+  let near = 0;
+  const settle = async () => {
+    const { t, seen } = under.shift();
+    const raw = await seen;
+    while (near < data.frames.length - 1 && Math.abs(data.frames[near + 1].t - t) <= Math.abs(data.frames[near].t - t)) near++;
+    bodies.push({ t, ...keep(raw, frames[near].dets) });
+    progress(Math.min(1, (t - range[0]) / (ends - range[0])));
+  };
+  const look = async (sample, t) => {
+    await pool.free(); // no more pictures are held than there are chips looking
+    const own = sample.clone();
+    const seen = pool.look(own, t).finally(() => own.close());
+    seen.catch(() => {}); // reported when its turn comes
+    under.push({ t, seen });
+    while (under.length > 8) await settle();
+  };
   let tail = null;
   try {
-    const first = Math.max(range[0], await input.getFirstTimestamp(audio ? [track, audio] : [track]));
-    const every = Math.max(1, Math.round(data.fps / 12));
-    const keep = createKeeper(info.width, info.height);
-    const frames = settled(data.frames);
-    const bodies = [];
-    const under = []; // frames being looked at, oldest first
-    let near = 0;
-    const settle = async () => {
-      const { t, seen } = under.shift();
-      const raw = await seen;
-      while (near < data.frames.length - 1 && Math.abs(data.frames[near + 1].t - t) <= Math.abs(data.frames[near].t - t)) near++;
-      bodies.push({ t, ...keep(raw, frames[near].dets) });
-      report('body', 0.1 + 0.9 * Math.min(1, (t - range[0]) / (ends - range[0])));
-    };
-    const look = async (sample, t) => {
-      const seen = infer(sample);
-      seen.catch(() => {}); // reported when its turn comes
-      under.push({ t, seen });
-      if (under.length >= (team ? team.size : 1)) await settle();
-    };
     let n = 0;
     for await (const sample of new VideoSampleSink(track).samples(first, range[1])) {
       try {
@@ -315,10 +315,9 @@ async function findBodies(file, data, report, check, range = [0, Infinity]) {
     }
     if (tail) await look(tail, Math.max(first, tail.timestamp));
     while (under.length) await settle();
-    (data.looks ??= {}).solid = { bodies: mendBodies(bodies) };
+    return { bodies: mendBodies(bodies) };
   } finally {
     tail?.close();
-    input.dispose();
   }
 }
 
@@ -327,51 +326,35 @@ async function followMarks(file, data, marks, report) {
   const todo = marks.filter((m) => m.mask && !m.path);
   if (!todo.length) return;
   report('follow', 0);
-  const { input, track, audio, info } = await open(file);
+  const opened = await open(file);
   try {
-    const k = FOLLOW / Math.max(info.width, info.height);
-    const w = Math.max(16, Math.round(info.width * k));
-    const h = Math.max(16, Math.round(info.height * k));
-    const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true, alpha: false });
-    ctx.imageSmoothingQuality = 'medium';
-    const first = Math.max(0, await input.getFirstTimestamp(audio ? [track, audio] : [track]));
-    const every = Math.max(1, Math.round(data.fps / 15));
-    const frames = [];
-    let n = 0;
-    for await (const sample of new VideoSampleSink(track).samples(first)) {
-      try {
-        checkStop();
-        const t = Math.max(first, sample.timestamp);
-        if (n++ % every === 0 || todo.some((m) => Math.abs(m.at - t) < 1.1 / data.fps)) {
-          sample.draw(ctx, 0, 0, w, h);
-          const px = ctx.getImageData(0, 0, w, h).data;
-          const grey = new Uint8Array(w * h);
-          for (let i = 0; i < grey.length; i++) grey[i] = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) >> 8;
-          frames.push({ t, grey });
-        }
-        report('follow', 0.4 * Math.min(1, t / info.duration));
-      } finally {
-        sample.close();
-      }
-    }
-    let done = 0;
-    for (const m of todo) {
-      m.path = await followMark(m, frames, w, h, async () => {
-        report('follow', 0.4 + 0.6 * Math.min(1, ++done / (frames.length * todo.length)));
-        if (done % 10 === 0) await new Promise((r) => setTimeout(r)); // so Stop is heard
-        checkStop();
-      });
-    }
+    await followThrough(opened, data.fps, todo, (p) => report('follow', p), checkStop);
   } finally {
-    input.dispose();
+    opened.input.dispose();
   }
 }
 
+// While clips are being made this worker is busy with those, so what is drawn meanwhile gets a helper of its own.
+let hand = null;
+let handJobs = 0;
+let handRest = 0;
+let handStep = () => {};
+async function byHand(message) {
+  clearTimeout(handRest);
+  handJobs++;
+  hand ??= createCrew(1, (p) => handStep(p), null);
+  try {
+    return await hand.draw(message);
+  } finally {
+    if (!--handJobs) handRest = setTimeout(() => { hand.end(); hand = null; }, 30000); // it takes up memory
+  }
+}
+/** Helped if clips are being made, and done here if not, or if the helper cannot. */
+const drawn = (message, here) => (making ? byHand(message).catch(here) : here());
+
 async function outline({ id, picture, points, tap, grow }) {
   try {
-    const mask = tap
-      ? await outlineTap(picture, points[0], grow)
-      : outlineDrawing(picture, points, grow);
+    const mask = await drawn({ picture, points, tap, grow }, () => outlineOf({ picture, points, tap, grow }));
     postMessage({ type: 'outlined', id, mask });
   } catch (e) {
     postMessage({ type: 'outlined', id, mask: null, error: describe(e, 'outlining') });
@@ -382,14 +365,18 @@ async function outline({ id, picture, points, tap, grow }) {
 
 async function followOne({ id, clip, file, mark }) {
   let sent = 0;
+  const step = (p) => {
+    if (performance.now() - sent < 100) return;
+    sent = performance.now();
+    postMessage({ type: 'following', id, p });
+  };
+  handStep = step;
   if (!making) stopping = false;
+  const fps = scans.get(clip)?.fps || 30;
+  const here = () => followMarks(file, { fps }, [mark], (_, p) => step(p)).then(() => mark.path);
   try {
-    await (making ? (_, fn) => fn() : alone)(clip, () => followMarks(file, { fps: scans.get(clip)?.fps || 30 }, [mark], (_, p) => {
-      if (performance.now() - sent < 100) return;
-      sent = performance.now();
-      postMessage({ type: 'following', id, p });
-    }));
-    postMessage({ type: 'outlined', id, path: mark.path });
+    const path = await drawn({ follow: mark, file, fps }, () => (making ? here() : alone(clip, here)));
+    postMessage({ type: 'outlined', id, path });
   } catch (e) {
     postMessage({ type: 'outlined', id, error: describe(e, 'following') });
   }
@@ -563,7 +550,7 @@ async function exportClip(id, file, data, settings, manual, report, careful, sta
     });
     const lost = conversion.discardedTracks.filter((d) => d.reason !== 'discarded_by_user');
     if (lost.some((d) => d.track.type === 'video')) {
-      throw new UserError(`This video could not be converted (${lost.map((d) => d.reason).join(', ')}).`);
+      throw new UserError('This kind of video could not be covered. Save a copy as a normal MP4 with a video app, then pick that.', lost.map((d) => d.reason).join(', '));
     }
     checkStop();
     const began = performance.now();
@@ -644,7 +631,7 @@ async function runLong(id, file, settings, report) {
     /** Whole-body outlines for one stretch. `scan` must have seen it all. */
     outline: async (scan, range, progress) => {
       const data = { frames: scan.seen().filter((f) => f.t >= range[0] - 1 && f.t <= range[1] + 1), fps: scan.fps };
-      await (settings.style === 'glass' ? findGlass : findBodies)(file, data, (_, p) => progress(p), () => { checkStop(); if (scan.failed) throw scan.failed; }, range);
+      await findOutlines(settings.style, file, data, (_, p) => progress(p), () => { checkStop(); if (scan.failed) throw scan.failed; }, range);
       return data.looks[settings.style];
     },
     retry: attempt, check: checkStop, bitrateFor: pickBitrate, target: () => makeTarget(id), aacReady,
@@ -665,7 +652,8 @@ async function runPmv({ id, items, music, keep }, report) {
   return alone(id, () => attempt([make(false), make(true)], make(false)));
 }
 
-async function run({ id, file, settings, manual, full, pmv, lean }) {
+/** `lean`: keep no outlines. `planOnly`: make those again, for changing the covers, and nothing else. */
+async function run({ id, file, settings, manual, full, pmv, lean, planOnly }) {
   let stage = 'start';
   let sent = 0;
   const report = (s, p) => {
@@ -719,6 +707,7 @@ async function run({ id, file, settings, manual, full, pmv, lean }) {
         const bodies = async () => { const t = performance.now(); await bodiesFor(file, data, settings.style, report); spent('outlines', t); };
         await attempt(crew ? [bodies, () => { dropCrew(); return bodies(); }] : [bodies], bodies);
       }
+      if (planOnly) return { plan: Object.assign(makePlan(data.frames, settings), data.looks[settings.style]) };
       await followMarks(file, data, manual, report);
       // Some phones' video chips refuse certain clips, so the second go is the slower, safer way.
       const make = (careful) => () => exportClip(id, file, data, settings, manual, report, careful);
@@ -767,7 +756,7 @@ async function attempt(ways, last) {
 function describe(e, stage) {
   return {
     friendly: e?.friendly ? e.message : null,
-    message: `${e?.name || 'Error'}: ${e?.message || e}`,
+    message: `${e?.name || 'Error'}: ${e?.why || e?.message || e}`,
     stack: String(e?.stack || '').split('\n').slice(0, 6).join('\n'),
     stage,
     engine: detector ? `${detector.kind} (graphics chip: ${detector.gpuNote})` : 'not started',
@@ -815,6 +804,8 @@ onmessage = ({ data: m }) => {
     }, (e) => postMessage({ type: 'error', id: m.id, error: describe(e, 'opening') }));
   } else if (m.type === 'cut') {
     side = side.then(() => cut(m));
+  } else if (m.type === 'drawing') { // the editor is open: have the helper ready
+    if (making) byHand({ soon: true }).catch(() => {});
   } else if (m.type === 'outline') {
     soon(() => (making ? outline(m) : alone(null, () => outline(m))));
   } else if (m.type === 'follow') {
@@ -831,6 +822,12 @@ onmessage = ({ data: m }) => {
   }
 };
 
-// Finished clips from an earlier visit are deleted when the page opens.
-navigator.storage?.getDirectory?.().then((r) => r.removeEntry(OUT_DIR, { recursive: true }))
-  .catch(() => {}).finally(() => { postMessage({ type: 'ready' }); clearOldParts().catch(() => {}); });
+/** Deletes finished clips from earlier visits, but not those of a window that is still open. */
+async function clearFinished() {
+  const root = await navigator.storage.getDirectory();
+  const open = new Set((await navigator.locks.query()).held.map((l) => l.name));
+  for await (const name of root.keys()) if (/^finished/.test(name) && name !== OUT_DIR && !open.has(name)) await root.removeEntry(name, { recursive: true }).catch(() => {});
+}
+postMessage({ type: 'ready' });
+clearFinished().catch(() => {});
+clearOldParts().catch(() => {});
