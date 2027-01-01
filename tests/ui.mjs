@@ -114,16 +114,17 @@ export default async ({ page, outDir, base }) => {
   await page.goBack();
   ok('the back button goes up a page', await page.textContent('#style-now') === 'Block bar' && await page.isVisible('#reset'));
   await page.click('a.row[href="#tuning"]');
-  const cover = () => page.textContent('#cover-out');
-  await page.click('[data-dial=cover][data-by="1"]');
+  // The size that counts: bars have their own.
+  const cover = () => page.evaluate(() => document.querySelector(document.querySelector('#bar-cover-row').hidden ? '#cover-out' : '#bar-cover-out').textContent);
+  await page.click('[data-dial=barCover][data-by="1"]');
   ok('settings buttons', (await cover()) === '140%' && await page.locator('section[data-page=tuning] input[type=range]').count() === 0, await cover());
-  await page.click('[data-dial=cover][data-by="-1"]');
-  for (let i = 0; i < 8; i++) await page.click('[data-dial=cover][data-by="-1"]');
-  ok('covers can go down to half', await cover() === '50%' && await page.isDisabled('[data-dial=cover][data-by="-1"]'), await cover());
-  for (let i = 0; i < 8; i++) await page.click('[data-dial=cover][data-by="1"]');
+  await page.click('[data-dial=barCover][data-by="-1"]');
+  for (let i = 0; i < 8; i++) await page.click('[data-dial=barCover][data-by="-1"]');
+  ok('covers can go down to half', await cover() === '50%' && await page.isDisabled('[data-dial=barCover][data-by="-1"]'), await cover());
+  for (let i = 0; i < 8; i++) await page.click('[data-dial=barCover][data-by="1"]');
   await shot('settings', { fullPage: true });
   await page.reload();
-  ok('a reload stays on the page', await page.isVisible('#cover-out'));
+  ok('a reload stays on the page', await page.isVisible('#bar-cover-out') && await page.isHidden('#cover-row'));
   await page.click('#back');
   ok('settings remembered', await page.isChecked('#style input[value=black]') && (await page.textContent('#go')) === 'Block' && await page.isVisible('#reset'));
   // Glass sets itself up, and gives the old settings back afterwards.
@@ -137,7 +138,7 @@ export default async ({ page, outDir, base }) => {
   await page.click('#main-rows a[href="#parts"]');
   ok('a locked row says why', await page.isVisible('#reset') && /Glass sets this/.test(await page.textContent('#says')));
   await shot('glass-locked', { fullPage: true });
-  ok('nothing can be changed', await page.$$eval('#parts input, #parts-clothed input, #men, #reverse, [data-dial=cover], [data-dial=sensitivity]', (n) => n.length > 20 && n.every((x) => x.disabled)));
+  ok('nothing can be changed', await page.$$eval('#parts input, #parts-clothed input, #men, #reverse, [data-dial=cover], [data-dial=barCover], [data-dial=sensitivity]', (n) => n.length > 20 && n.every((x) => x.disabled)));
   await page.reload();
   ok('still locked after a reload', await page.textContent('#tuning-now') === 'Set by Glass' && await page.textContent('#sensitivity-out') === '60' && !(await page.isChecked('#part-belly')));
   await pick('Block bar');
@@ -150,7 +151,7 @@ export default async ({ page, outDir, base }) => {
   const dial = (name, by) => page.click(`[data-dial=${name}][data-by="${by}"]`);
   const say = () => page.textContent('#says');
   await page.click('a.row[href="#tuning"]');
-  await dial('cover', 1);
+  await dial('barCover', 1);
   await dial('sensitivity', 1);
   await page.goBack();
   await page.click('a.row[href="#style"]');
@@ -205,11 +206,29 @@ export default async ({ page, outDir, base }) => {
   await page.goBack();
   ok('it says where the bar goes', await page.textContent('#bars-now') === 'Breasts, Eyes' && await page.isVisible('#pixel-row'), await page.textContent('#bars-now'));
   await shot('bars-style');
+  const wasOn = page.url();
+  await page.goto(`${base}#tuning`);
+  const sizes = async () => [await page.textContent('#bar-cover-out'), await page.textContent('#cover-out')].join();
+  const both = await page.isVisible('#bar-cover-row') && await page.isVisible('#cover-row') && await page.textContent('#cover-name') === 'Pixelate cover size';
+  const first = await sizes();
+  await dial('barCover', -1);
+  await dial('barCover', -1);
+  await dial('cover', 1);
+  ok('bars and pixels have a size each', both && first === '130%,130%' && await sizes() === '110%,140%', `${first} ${await sizes()}`);
+  await shot('two-sizes');
+  await dial('barCover', 1);
+  await dial('barCover', 1);
+  await dial('cover', -1);
+  await page.goto(wasOn);
   await page.reload();
   await page.waitForFunction(() => document.body.dataset.ready === '1');
   const kept = await page.evaluate(() => JSON.parse(localStorage['clip-cover-settings']));
   ok('kept, and the rest is still covered', kept.bar.eyes && kept.bar.breasts && !kept.bar.bum && !kept.bar.belly && kept.parts.eyes && kept.parts.bum && await page.textContent('#bars-now') === 'Breasts, Eyes');
   await page.goBack();
+  await page.evaluate(() => { const s = JSON.parse(localStorage['clip-cover-settings']); delete s.barCover; s.cover = 90; localStorage.setItem('clip-cover-settings', JSON.stringify(s)); });
+  await page.reload();
+  await page.waitForFunction(() => document.body.dataset.ready === '1');
+  ok('a size saved before there were two goes for both', await sizes() === '90%,90%', await sizes());
   // Damaged settings must not stop the page from opening.
   await page.evaluate(() => localStorage.setItem('clip-cover-settings', '{"style":"nope","pixel":"x","cover":9999,"parts":null}'));
   await page.goto(`${base}#clip/c99`);

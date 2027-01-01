@@ -480,7 +480,9 @@
 
 <section data-page="tuning" data-clip data-title="Size and sensitivity" data-up="settings" hidden>
   <div class="stage"></div>
-  <div class="rows"><div class="row dial" role="group" aria-label="Cover size"><span>Cover size</span>
+  <div class="rows"><div id="bar-cover-row" class="row dial" role="group" aria-label="Bar cover size" hidden><span>Bar cover size</span>
+      <button data-dial="barCover" data-by="-1" aria-label="Less">−</button><output id="bar-cover-out"></output><button data-dial="barCover" data-by="1" aria-label="More">+</button></div>
+    <div id="cover-row" class="row dial" role="group" aria-labelledby="cover-name"><span id="cover-name">Cover size</span>
       <button data-dial="cover" data-by="-1" aria-label="Less">−</button><output id="cover-out"></output><button data-dial="cover" data-by="1" aria-label="More">+</button></div></div>
   <p class="hint">100% is the size of the part. Go lower for smaller, thinner covers, then watch the clip: edges can show.</p>
   <div class="rows"><div class="row dial" role="group" aria-label="Sensitivity"><span>Sensitivity</span>
