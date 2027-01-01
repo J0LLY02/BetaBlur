@@ -16,3 +16,7 @@ test('neither is a small thing, or a change of light', () => {
   assert.equal(rushed(picture(40, 6), picture(90, 6)), false);
   assert.equal(rushed(picture(40, 30, 90), picture(40, 30, 100)), false);
 });
+test('a hand that jumps is enough to look again instead of guessing, a slow one is not', () => {
+  assert.equal(rushed(picture(40, 40), picture(90, 40), 30), true);
+  assert.equal(rushed(picture(40, 40), picture(43, 40), 30), false);
+});

@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.3.2. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.3.3. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -40,6 +40,7 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - A new file in `js/` also goes in `SMALL` in `sw.js`, so the app opens with no internet. A test checks this.
 - Each open window keeps its finished clips in a folder of its own and holds a lock of the same name (`js/app.js`, `js/worker.js`). Never delete a `finished-…` folder without checking its lock: that is how a second window used to wipe the first one's clips.
 - What Glass takes for skin, hair, room or clothes is put right in `js/steady.js`. Every rule there errs towards glass. If you change one, compare old and new on real clips and look for skin that is no longer covered, not only at the numbers.
+- Glass only works a frame out from its neighbours when next to nothing moves (`STIR`, `LOST` in `js/ghostlooks.js`). Loosening that is quicker, and loses whole hands for a moment. It must never depend on how busy the phone is.
 - `LOOKAHEAD` in `js/covers.js` limits how far ahead any covering rule may look, because clips are saved while still being looked through.
 
 ## Testing
@@ -65,7 +66,7 @@ There is no real phone or graphics chip here, so real speeds come from the owner
 - Bums are still wrongly covered now and then on clothed clips, at around one look in five on two older test clips (not on the four used for V1.3). The clothes rule does not touch them on purpose.
 - Glass: bikini parts seen side-on turn to glass when a bare breast or bum is half seen there, on purpose. Very bright bare legs taken for the room, a thigh very close to the camera or a fast, blurred hand missed by the outline for a look or two, dark rooms greyer. A printed bikini can still go partly to glass for up to a second while she turns side-on or a hand crosses it.
 - Glass: a bum box hides everything in it, clothes too, except where dressed bottoms are clearly seen (`plan.front`) or the bum has been unseen for a while (`guess`): there it only hides skin. Garters can still go to glass for a moment. The detector answers a little differently on a phone, so things can show there and not here: shrinking a clip to half size is a good way to get other answers.
-- Glass: the extra look at very fast movement is only taken when a chip is free (`!waiting.length` in `js/ghostlooks.js`), so a flying hand can be glass in one run and bare for a moment in the next, in the same version.
+- Glass: a few fingers moving fast over a pale wall can be missed by the outline even when it looks, and a fast, blurred hand can show for a tenth of a second.
 - Solid: two models draw each outline, and the second can drop an arm or leg at the edge of the picture. `keepSkin` in `js/body.js` puts bare skin back, but not a red chair or a wall of her colour. An arm half hidden behind her hair can still show a strip for a few tenths of a second, in Glass too: neither model is sure of it.
 - After a batch of more than 3, changing a Glass or Solid clip by hand first looks for the outline again, as they are not all kept.
 - Side-on faces: the eye bar can miss for a moment. With hair over the eyes, the rest of the body says which way up the face is; a face alone in the picture is taken to be upright if it is a tie.
