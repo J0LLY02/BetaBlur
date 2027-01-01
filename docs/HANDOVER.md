@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.4.6. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.4.7. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -44,6 +44,8 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - Glass only works a frame out from its neighbours when next to nothing moves (`STIR`, `LOST` in `js/ghostlooks.js`). Loosening that is quicker, and loses whole hands for a moment. It must never depend on how busy the phone is.
 - `bar` in the settings says which parts get the bar with Block bar. The rest are pixelated (`hasBar` in `js/covers.js`). Settings saved before V1.3.4 do not have it, which means all of them.
 - The owner wants bars to be thin strips, never big squares, unless the part needs it. Over eyes her eyebrows and nose should show: with the usual cover size the bar is 0.425 as tall as her eyes are apart (`lidBar` in `js/eyes.js`). `STRIP` in `js/covers.js` says how much of each part's box a bar must cover. Never make one so thin that a nipple or genitals could show, unless the person picks a cover size under 100% themself.
+- The owner asked for the styles and their settings on the first page, and they must all fit above the big button with one clip on a Pixel 10a. `#look` is the same block on the first page and on the Cover style page of one clip: it moves. `--rest` in `style.css` is the height everything else needs, so change it if a row is added. `tests/home.mjs` checks it.
+- Every finished clip gets the BetaBlur logo (`js/badge.js`, `icons/badge.png`) so copies can be traced. On by default, can be moved or turned off, and saved looks leave it alone. It is painted last, over the covers.
 - With Block bar, whatever is added by hand or from Quick check is pixelated, never a bar with words: the owner asked for that. Glass's locked cover size and sensitivity only act on bare parts that are found. On clothed clips, 40 to 80 and 100% to 160% gave the same pictures.
 - Block bar has two sizes: `barCover` for the bars and `cover` for what it pixelates. Settings saved before V1.4.4 use the old size for both.
 - Cover size goes down to 50%. From 100% up, Pixelate fills every block a cover touches, so nothing in the box shows. Under 100% (`tight` in `js/covers.js`) it fills fewer of them, and from 70% down only blocks with their middle in the cover.

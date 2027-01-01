@@ -5,13 +5,13 @@ const BIG = /\/(lib|models|icons)\//;
 
 /** What the app needs to open with no internet, kept from the first visit. The big files are kept once they are used. */
 const SMALL = [
-  './', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/background.js', 'js/body.js', 'js/button.js',
+  './', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/background.js', 'js/badge.js', 'js/body.js', 'js/button.js',
   'js/cage.js', 'js/check.js', 'js/covers.js', 'js/crew.js', 'js/detector.js', 'js/device.js', 'js/doubts.js',
   'js/editor.js', 'js/eyes.js', 'js/favourites.js', 'js/ghostlooks.js', 'js/glass.js', 'js/helper.js', 'js/join.js',
   'js/left.js', 'js/links.js', 'js/lite.js', 'js/long.js', 'js/looks.js', 'js/marks.js', 'js/men.js', 'js/motion.js',
   'js/niches.js', 'js/outline.js', 'js/pages.js', 'js/pmv.js', 'js/post.js', 'js/posting.js', 'js/presets.js', 'js/preview.js',
   'js/scan.js', 'js/settings.js', 'js/shots.js', 'js/steady.js', 'js/strays.js', 'js/timings.js', 'js/tone.js', 'js/whole.js', 'js/worker.js',
-  'icons/mosaic-logo.png', 'icons/logo-192.png', 'lib/quicksand/quicksand-latin-wght-normal.woff2',
+  'icons/mosaic-logo.png', 'icons/badge.png', 'icons/logo-192.png', 'lib/quicksand/quicksand-latin-wght-normal.woff2',
   'lib/mediabunny/mediabunny.min.mjs',
 ];
 self.addEventListener('install', (e) => {

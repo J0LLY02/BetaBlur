@@ -1,7 +1,7 @@
 // Saved looks: whole sets of settings with a name, kept in this browser. And the ready-made ones.
 import { $, el, goBack, linkTo, onPage, refreshPage, say } from './pages.js';
 import { CLIP_PRESETS, STYLE_PRESETS, presetOn, withPreset } from './presets.js';
-import { inShort, sameSettings, settingsNow, tidy, useSettings } from './settings.js';
+import { inShort, keepLogo, sameSettings, settingsNow, tidy, useSettings } from './settings.js';
 
 const KEY = 'clip-cover-looks';
 let looks = [];
@@ -36,10 +36,10 @@ export function setUpLooks(openFor, leave) {
     const now = settingsNow();
     for (const [page, presets] of [['best', STYLE_PRESETS], ['kinds', CLIP_PRESETS]]) $(`${page}-now`).textContent = presets.find((p) => presetOn(now, p))?.name || '';
     $('looks-list').replaceChildren(...looks.map((look) => row(look, () => {
-      const undo = useSettings(look.settings);
+      const undo = useSettings(keepLogo(look.settings, now));
       refreshPage('looks');
       say(`${look.name} is on${id ? ' for this clip' : ''}.`, () => { undo(); refreshPage('looks'); });
-    }, sameSettings(look.settings, now) && isOn())));
+    }, sameSettings(keepLogo(look.settings, now), now) && isOn())));
     $('looks-none').hidden = looks.length > 0;
     $('looks-remove').hidden = !looks.length;
     $('looks-remove').href = linkTo('unlook', id);

@@ -15,7 +15,7 @@ import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, paintSwatches, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.4.6';
+export const VERSION = '1.4.7';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -537,6 +537,7 @@ function takeAll(clip, { info, begun }, now = true) {
   clip.info = info;
   clip.full = true;
   clip.state = 'ready';
+  if (begun) begun.settings.logo ??= false; // begun before there was a logo: the rest goes without it too
   if (begun && !sameSettings(begun.settings, settingsOf(clip))) { clip.own = tidy(begun.settings); showOwn(clip); }
   clip.body.replaceChildren();
   const swap = isPhone && isWhole(settingsOf(clip).style) ? ` It will be pixelated, because ${STYLES[settingsOf(clip).style].name} only works on clips up to ${LONGEST} seconds on a phone.` : '';
@@ -682,6 +683,7 @@ function removeClip(clip) {
   refresh();
 }
 const about = onClipSettings(clipCalled);
+new IntersectionObserver(([e]) => document.body.classList.toggle('look-seen', e.isIntersecting), { rootMargin: '0px 0px -150px' }).observe($('look'));
 setUpLooks(about.open, about.leave);
 setUpPosts(clipCalled);
 setUpPmv({
