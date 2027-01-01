@@ -5,7 +5,7 @@ import { withStyle } from './presets.js';
 
 const KEY = 'clip-cover-settings';
 // Buttons, not sliders: a slider moves when a thumb brushes it while scrolling.
-const DIALS = { pixel: { min: 3, max: 15, by: 1 }, cover: { min: 50, max: 250, by: 10 }, sensitivity: { min: 0, max: 100, by: 10 } };
+const DIALS = { pixel: { min: 3, max: 15, by: 1 }, cover: { min: 50, max: 250, by: 10 }, barCover: { min: 50, max: 250, by: 10 }, sensitivity: { min: 0, max: 100, by: 10 } };
 export const STYLES = {
   pixelate: { name: 'Pixelate', does: 'Big blocks over each part' },
   blur: { name: 'Blur', does: 'A soft smudge over each part' },
@@ -18,6 +18,7 @@ const LISTS = ['parts', 'show', 'bar'];
 export function tidy(old) {
   const s = structuredClone(DEFAULTS);
   for (const k of Object.keys(DEFAULTS)) if (typeof old?.[k] === typeof DEFAULTS[k] && !LISTS.includes(k)) s[k] = old[k];
+  if (typeof old?.barCover !== 'number') s.barCover = s.cover; // one size did both until 1.4.4
   if (s.style === 'ghost') s.style = 'glass'; // its name until 1.25
   if (!STYLES[s.style]) s.style = DEFAULTS.style;
   if (!/^#[\da-f]{6}$/i.test(s.colour)) s.colour = DEFAULTS.colour;
@@ -53,7 +54,7 @@ export function useSettings(next) {
   put(tidy(next));
   return () => put(before);
 }
-const plain = (s) => { const { reverse, show, background, bar, ...rest } = tidy(inUse(s)); return JSON.stringify([rest, isReverse(s) && show, s.style === 'black' && PARTS.map((p) => s.parts[p.id] && hasBar(s, p.id))]); };
+const plain = (s) => { const { reverse, show, background, bar, barCover, ...rest } = tidy(inUse(s)); return JSON.stringify([rest, isReverse(s) && show, s.style === 'black' && !isReverse(s) && barCover, s.style === 'black' && PARTS.map((p) => s.parts[p.id] && hasBar(s, p.id))]); };
 export const sameSettings = (a, b) => plain(a) === plain(b);
 /** What makes these different from the usual ones, in a few words. */
 export function inShort(s) {
@@ -156,6 +157,10 @@ export function showSettings() {
     b.disabled = locked && b.dataset.dial !== 'pixel' || (b.dataset.by < 0 ? v <= min : v >= max);
   }
   $('pixel-row').hidden = style !== 'pixelate' && style !== 'blur' && (style !== 'black' || allBars(s));
+  const mixed = style === 'black' && !isReverse(s); // bars have a size of their own
+  $('bar-cover-row').hidden = !mixed;
+  $('cover-row').hidden = mixed && allBars(s);
+  $('cover-name').textContent = mixed ? 'Pixelate cover size' : 'Cover size';
   $('pixel-name').textContent = style === 'blur' ? 'Blur strength' : 'Pixel size';
   $('words').hidden = style !== 'black';
   $('bars-row').hidden = style !== 'black';
@@ -179,6 +184,7 @@ export function showSettings() {
   $('men').disabled = locked;
   $('pixel-out').textContent = `${s.pixel}%`;
   $('cover-out').textContent = `${s.cover}%`;
+  $('bar-cover-out').textContent = `${s.barCover}%`;
   $('sensitivity-out').textContent = `${s.sensitivity}`;
   const count = (clothed) => PARTS.filter((p) => !!p.clothed === clothed && s.parts[p.id] && !(s.men && MEN.includes(p.id))).length;
   const parts = (n) => (n ? `${n} ${n === 1 ? 'part' : 'parts'}` : 'Off');

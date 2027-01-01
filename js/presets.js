@@ -8,7 +8,7 @@ const look = (style, name, does, more = {}) => ({ name, does, set: { style, cove
 export const STYLE_PRESETS = [
   look('pixelate', 'Pixelate default', 'Blocks big enough to hide everything', { pixel: 6 }),
   look('blur', 'Blur default', 'Strong and smooth, with soft edges', { pixel: 6 }),
-  look('black', 'Block bar default', 'A black bar with your words', { pixel: 6 }),
+  look('black', 'Block bar default', 'A black bar with your words', { pixel: 6, barCover: 130 }),
   { name: 'Glass default', does: 'Skin and face to glass, keeps hair and clothes', set: { style: 'glass' } },
   look('solid', 'Solid default', 'The whole body in one colour, her head left showing', { head: true }),
 ];

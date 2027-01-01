@@ -49,6 +49,7 @@ export const DEFAULTS = {
   head: true, // whole-body style: leave her head showing
   colour: '#101012', // for 'solid'
   pixel: 6, // block size, % of the picture's short side
+  barCover: 130, // the same as `cover`, for the bars of 'black'. The parts it pixelates go by `cover`
   cover: 130, // cover size, % of the detected area. Under 100 the edges of a part can show: only ever the owner's choice
   sensitivity: 50, // 0..100
   men: true, // never cover men
@@ -470,8 +471,9 @@ export function buildTracks(frames, settings, strict = false, sure = cutsIn(fram
  */
 export function boxesAt(tracks, t, settings, strict = false, shot = null) {
   const out = [];
-  const grow = settings.cover / 100;
+  const bars = settings.style === 'black' && !isReverse(settings);
   for (const { part, points: p, sure, soon } of tracks) {
+    const grow = (bars && hasBar(settings, part) ? settings.barCover ?? settings.cover : settings.cover) / 100;
     if (shot !== null && sure !== undefined && sure !== shot) continue;
     const last = p.length - 1;
     if (t < p[0].t - (strict ? 1e-3 : soon ? HOLD + PRE : PRE) || t > p[last].t + (strict ? 1e-3 : HOLD)) continue;
