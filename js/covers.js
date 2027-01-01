@@ -48,7 +48,7 @@ export const DEFAULTS = {
   head: true, // whole-body style: leave her head showing
   colour: '#101012', // for 'solid'
   pixel: 6, // block size, % of the picture's short side
-  cover: 130, // cover size, % of the detected area
+  cover: 130, // cover size, % of the detected area. Under 100 the edges of a part can show: only ever the owner's choice
   sensitivity: 50, // 0..100
   men: true, // never cover men
   background: true, // keep working when the page is not on screen
@@ -312,6 +312,32 @@ export function leaveCleavage(frames, shotOf = () => 0, careful = false) {
     return dets.length === f.dets.length ? f : { ...f, dets };
   });
 }
+
+const HIS_TOP = ['FACE_MALE', 'MALE_BREAST_EXPOSED'].map(labelId);
+/**
+ * With him behind her and both facing the camera, a bum is right under his chest, and its box can reach up over him.
+ * Takes off the part of the box that is over a face or chest that is surely his, seen in this look or the one
+ * on either side. Never more than half the box, so a bum in front of him stays covered.
+ */
+export function leaveHim(frames, shotOf = () => 0) {
+  const his = frames.map((f) => f.dets.filter((d) => HIS_TOP.includes(d.c) && d.male && d.sure));
+  const shots = frames.map((f) => shotOf(f.t));
+  return frames.map((f, i) => {
+    if (!f.dets.some((d) => FLAT.includes(d.c))) return f;
+    const near = [i - 1, i, i + 1].filter((j) => frames[j] && shots[j] === shots[i] && Math.abs(frames[j].t - f.t) <= PRE).flatMap((j) => his[j]);
+    if (!near.length) return f;
+    return { ...f, dets: f.dets.map((d) => {
+      if (!FLAT.includes(d.c)) return d;
+      let top = d.y;
+      for (const m of near) {
+        const across = Math.min(d.x + d.w, m.x + m.w) - Math.max(d.x, m.x);
+        if (across > 0.4 * Math.min(d.w, m.w) && m.y + m.h / 2 < d.y + d.h / 2) top = Math.max(top, m.y + m.h);
+      }
+      top = Math.min(top, d.y + d.h / 2);
+      return top > d.y ? { ...d, y: top, h: d.y + d.h - top } : d;
+    }) };
+  });
+}
 const MEN_ONLY = ['malegenitals', 'malechest'];
 
 /** How well a detection fits as the same part as `last`. 0 = no. */
@@ -461,10 +487,11 @@ export function boxesAt(tracks, t, settings, strict = false, shot = null) {
     const cy = a.cy + (b.cy - a.cy) * k;
     // The longer since it was really seen, the less sure we are: grow a little.
     const unseen = Math.min(Math.abs(t - a.t), Math.abs(t - b.t));
-    const g = grow + (strict ? 0 : Math.min(0.5, unseen * 0.6));
+    const g = grow + (strict ? 0 : Math.min(0.5, unseen * 0.6) * Math.min(1, grow));
     const w = Math.max(a.w, b.w) * g + 0.25 * Math.abs(b.cx - a.cx);
     const h = Math.max(a.h, b.h) * g + 0.25 * Math.abs(b.cy - a.cy);
     const box = { part, x: cx - w / 2, y: cy - h / 2, w, h, guess: b.t - a.t > HOLD + PRE }; // `guess`: long unseen, so it may be elsewhere
+    if (grow < 1) box.tight = { spill: Math.max(0, (grow - 0.7) / 0.3) }; // asked for smaller than the part: less and less round it, and nothing from 70% down
     if (a.long) { // a tilted bar
       let turn = (b.tilt - a.tilt) % Math.PI; // a bar looks the same upside down
       if (turn > Math.PI / 2) turn -= Math.PI;
@@ -505,7 +532,8 @@ export function makePlan(all, settings) {
     return { cuts, tracks: buildTracks(frames, { ...settings, parts: still }, false, cuts), show: buildTracks(frames, { ...settings, parts: show }, true, cuts), men: [], hers: [] };
   }
   const only = (test, list = frames) => list.map((f) => ({ ...f, dets: f.dets.filter(test) }));
-  const seen = only((d) => !d.cage); // a chastity cage is never covered
+  let seen = only((d) => !d.cage); // a chastity cage is never covered
+  if (settings.men && settings.style !== 'glass') seen = leaveHim(seen, (t) => shotAt(cuts, t));
   const plan = { cuts, tracks: buildTracks((settings.style === 'glass' ? leaveClothes : leaveCleavage)(seen, (t) => shotAt(cuts, t), settings.sensitivity > 70), settings, false, cuts), men: [], hers: [] };
   if (settings.style === 'glass') plan.front = buildTracks(only((d) => d.c === FRONT && d.s >= 0.4, seen), { ...settings, men: false, parts: { 'genitals-c': true } }, true, cuts);
   // Only where it is him, not her misread as him.
@@ -705,7 +733,7 @@ function roundShape(c, W, H, b) {
   const w = b.long ? b.long * W : b.w * W;
   const h = b.long ? b.tall * W : b.h * H;
   const r = Math.min(w, h) * ROUND;
-  const g = r * OUT;
+  const g = b.tight ? 0 : r * OUT;
   c.save();
   c.translate((b.x + b.w / 2) * W, (b.y + b.h / 2) * H);
   if (b.long) c.rotate(b.tilt);
@@ -726,6 +754,18 @@ export function blocksFor(boxes, cols, rows, W, H) {
     const w = b.long ? b.long * W : b.w * W;
     const h = b.long ? b.tall * W : b.h * H;
     const [c, s] = b.long ? [Math.cos(b.tilt), Math.sin(b.tilt)] : [1, 0];
+    if (b.tight) { // without spill, only blocks with their middle in it, and always at least one
+      const block = [cw * Math.abs(c) + ch * Math.abs(s), cw * Math.abs(s) + ch * Math.abs(c)];
+      const half = [w, h].map((v, k) => Math.max(v + block[k] * b.tight.spill, block[k]) / 2 + 1e-6);
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const x = (i + 0.5) * cw - cx;
+          const y = (j + 0.5) * ch - cy;
+          if (Math.abs(x * c + y * s) <= half[0] && Math.abs(y * c - x * s) <= half[1]) on[j * cols + i] = 1;
+        }
+      }
+      continue;
+    }
     const r = Math.min(w, h) * (b.long ? 0.05 : ROUND); // a bar over eyes stays a bar
     const inner = [w / 2 + r * OUT - r, h / 2 + r * OUT - r];
     // How far a block reaches from its middle, seen the way the box is turned.
