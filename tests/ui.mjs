@@ -172,6 +172,33 @@ export default async ({ page, outDir, base }) => {
   for (const p of ['Female genitals', 'Bum', 'Anus', 'Eyes']) await page.click(`#bar-list label:has-text("${p}")`);
   ok('a part that was not covered is now, and it says so', /Eyes: now covered too/.test(await say()), await say());
   await shot('bars');
+  // The live picture, painted by the same code as clips.
+  const painted = async () => {
+    await page.waitForTimeout(300);
+    return page.evaluate(() => {
+      const c = document.querySelector('#picture');
+      if (!c?.checkVisibility() || document.querySelectorAll('#picture').length !== 1) return null;
+      let n = 0;
+      for (const v of c.getContext('2d').getImageData(0, 0, c.width, c.height).data) n = (n * 31 + v) | 0;
+      return n;
+    });
+  };
+  const before = await painted();
+  await page.click('#bar-list label:has-text("Breasts")');
+  const after = await painted();
+  await page.click('#bar-list label:has-text("Breasts")');
+  ok('the picture follows the settings', before !== null && after !== before && await painted() === before);
+  ok('in Reverse, parts that are covered anyway add nothing, so the words show once', await page.evaluate(async () => {
+    const [{ paintPreview }, { DEFAULTS }] = await Promise.all([import('./js/preview.js'), import('./js/covers.js')]);
+    const look = (on) => {
+      const c = document.createElement('canvas');
+      c.width = 520;
+      c.height = 490;
+      paintPreview(c, { ...DEFAULTS, style: 'black', message: 'BLOCKED', reverse: true, parts: Object.fromEntries(Object.keys(DEFAULTS.parts).map((id) => [id, on && id !== 'face' && id !== 'eyes'])) });
+      return c.toDataURL();
+    };
+    return look(true) === look(false);
+  }));
   await page.goBack();
   ok('it says where the bar goes', await page.textContent('#bars-now') === 'Breasts, Eyes' && await page.isVisible('#pixel-row'), await page.textContent('#bars-now'));
   await shot('bars-style');

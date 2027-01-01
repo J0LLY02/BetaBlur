@@ -987,7 +987,7 @@ export function paintFrame(ctx, W, H, plan, marks, t, settings, brushes) {
   const now = marks.map((m) => (m.scene === undefined || m.scene === shot ? markAt(m, t) : null)).filter(Boolean);
   const live = now.filter((m) => !m.below);
   const tracks = live.length < now.length ? plan.tracks.filter((tr) => !BELOW.includes(tr.part)) : plan.tracks;
-  const boxes = whole ? [] : boxesAt(tracks, t, settings, false, shot);
+  let boxes = whole ? [] : boxesAt(tracks, t, settings, false, shot);
   const men = boxes.length ? menAt(plan, t, shot) : [];
   const reset = (c) => {
     if (c.canvas.width !== W || c.canvas.height !== H) { c.canvas.width = W; c.canvas.height = H; }
@@ -1054,9 +1054,10 @@ export function paintFrame(ctx, W, H, plan, marks, t, settings, brushes) {
     if (settings.style === 'black') paintBar(ctx, W / 2, H * 0.86, W * 0.8, H * 0.12, 0, settings.message, true);
     const open = boxesAt(plan.show, t, settings, true, shot);
     if (open.length) through(() => { for (const b of open) drawWindow(layer, W, H, b); }, original);
+    boxes = boxes.filter((b) => open.some((o) => overlap(o, b))); // the rest is covered as it is
     hidden = true;
   }
-  paintCovers(ctx, W, H, boxes, settings, brushes);
+  paintCovers(ctx, W, H, boxes, plan.show ? { ...settings, message: '' } : settings, brushes); // in reverse the words are there already
   for (const m of men) {
     through(() => {
       if (m.mask) drawShape(layer, W, H, { mask: m.mask, m: [1, 0, m.dx, (m.dy * H) / W] });

@@ -9,7 +9,7 @@ export default async ({ page }) => {
   await page.setInputFiles('#files', [SECOND, LONG]);
   await page.waitForFunction(() => window.__clips.length === 3 && window.__clips.every((c) => ['done', 'ready', 'long'].includes(c.state)));
   ok('one button for all', (await page.textContent('#go')) === 'Cover all 2', await page.textContent('#go'));
-  ok('offers to save each', await page.isVisible('#auto-row') && await page.isChecked('#auto'));
+  ok('each will be saved, unless Settings says not to', await page.isChecked('#auto') && await page.evaluate(() => !!document.querySelector('[data-page=settings] #auto')));
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
   await page.evaluate(() => { window.__said = []; new MutationObserver(() => window.__said.push(document.querySelector('#left').textContent)).observe(document.querySelector('#left'), { childList: true }); });
   await page.click('#go');

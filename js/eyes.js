@@ -354,7 +354,7 @@ export async function createEyeFinder(ort, model, mesh = null) {
   };
 }
 
-const REACH = 1.6; // seconds between two sure looks to fill in
+const REACH = 1.6; // seconds between two sure looks to fill in. LOOKAHEAD in covers.js must leave room for it
 const ALONE = 0.8; // how long one sure look counts for by itself
 const AROUND = 0.6; // with no sure look about: go by the other looks this close in time
 const near = (a, b, by) => Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, (a.y + a.h / 2 - b.y - b.h / 2) * by);

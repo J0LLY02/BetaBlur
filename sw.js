@@ -9,7 +9,7 @@ const SMALL = [
   'js/cage.js', 'js/check.js', 'js/covers.js', 'js/crew.js', 'js/detector.js', 'js/device.js', 'js/doubts.js',
   'js/editor.js', 'js/eyes.js', 'js/favourites.js', 'js/ghostlooks.js', 'js/glass.js', 'js/helper.js', 'js/join.js',
   'js/left.js', 'js/links.js', 'js/lite.js', 'js/long.js', 'js/looks.js', 'js/marks.js', 'js/men.js', 'js/motion.js',
-  'js/niches.js', 'js/outline.js', 'js/pages.js', 'js/pmv.js', 'js/post.js', 'js/posting.js', 'js/presets.js',
+  'js/niches.js', 'js/outline.js', 'js/pages.js', 'js/pmv.js', 'js/post.js', 'js/posting.js', 'js/presets.js', 'js/preview.js',
   'js/scan.js', 'js/settings.js', 'js/shots.js', 'js/steady.js', 'js/strays.js', 'js/timings.js', 'js/worker.js',
   'icons/mosaic-logo.png', 'icons/logo-192.png', 'lib/quicksand/quicksand-latin-wght-normal.woff2',
   'lib/mediabunny/mediabunny.min.mjs',
