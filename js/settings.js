@@ -5,7 +5,7 @@ import { withStyle } from './presets.js';
 
 const KEY = 'clip-cover-settings';
 // Buttons, not sliders: a slider moves when a thumb brushes it while scrolling.
-const DIALS = { pixel: { min: 3, max: 15, by: 1 }, cover: { min: 100, max: 250, by: 10 }, sensitivity: { min: 0, max: 100, by: 10 } };
+const DIALS = { pixel: { min: 3, max: 15, by: 1 }, cover: { min: 50, max: 250, by: 10 }, sensitivity: { min: 0, max: 100, by: 10 } };
 export const STYLES = {
   pixelate: { name: 'Pixelate', does: 'Big blocks over each part' },
   blur: { name: 'Blur', does: 'A soft smudge over each part' },

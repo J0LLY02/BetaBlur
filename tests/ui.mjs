@@ -118,6 +118,9 @@ export default async ({ page, outDir, base }) => {
   await page.click('[data-dial=cover][data-by="1"]');
   ok('settings buttons', (await cover()) === '140%' && await page.locator('section[data-page=tuning] input[type=range]').count() === 0, await cover());
   await page.click('[data-dial=cover][data-by="-1"]');
+  for (let i = 0; i < 8; i++) await page.click('[data-dial=cover][data-by="-1"]');
+  ok('covers can go down to half', await cover() === '50%' && await page.isDisabled('[data-dial=cover][data-by="-1"]'), await cover());
+  for (let i = 0; i < 8; i++) await page.click('[data-dial=cover][data-by="1"]');
   await shot('settings', { fullPage: true });
   await page.reload();
   ok('a reload stays on the page', await page.isVisible('#cover-out'));
