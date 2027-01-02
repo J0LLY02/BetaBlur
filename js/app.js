@@ -10,6 +10,7 @@ import { createLeft, inWords } from './left.js';
 import { addLinks, isClip, isOn, isRedgifs, linksIn, setLinks, waiting } from './links.js';
 import { setUpLooks } from './looks.js';
 import { $, el, go, goHome, here, linkTo, onPage, refreshPage, say, showPage } from './pages.js';
+import { dropMix, keepMix, setUpMix } from './mix.js';
 import { setUpPmv } from './pmv.js';
 import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
@@ -356,7 +357,7 @@ function next() {
   if (clip.pmv) {
     clip.began = Date.now();
     clip.body.replaceChildren();
-    worker.postMessage({ type: 'run', id: clip.id, settings: {}, manual: [], pmv: clip.pmv() });
+    worker.postMessage({ type: 'run', id: clip.id, settings: {}, manual: [], pmv: { ...clip.pmv, items: clip.pmv.items() } });
     return;
   }
   if (clip.planning) {
@@ -588,8 +589,12 @@ function showPmv(clip, m) {
   clip.info = m.info;
   clip.result = null;
   clip.status.textContent = `Done in ${tookFor(clip)}. ${secs(m.info.duration)} long.`;
-  const mixed = clip.pmv().cut; // cut to the beat: it comes out different every time
-  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name, m.info), ...(mixed ? [el('button', { className: 'quiet', textContent: 'Mix it again', onclick: () => run([clip]) })] : []), postLink(clip));
+  if (m.mix) keepMix(clip, m.mix);
+  clip.body.replaceChildren(...[
+    ...finished(clip, m.file, clip.file.name, m.info),
+    m.mix && el('a', { className: 'button tint', href: linkTo('mix', clip.id), textContent: 'Edit it' }),
+    m.mix && el('button', { className: 'quiet', textContent: 'Mix it again', onclick: () => { clip.pmv.plan = null; run([clip]); } }), // it comes out different every time
+    postLink(clip)].filter(Boolean));
 }
 const offerPmv = (clip) => clip.body.replaceChildren(el('button', { className: 'button', textContent: 'Make it', onclick: () => run([clip]) }));
 
@@ -675,7 +680,9 @@ function edit(clip) {
 }
 function removeClip(clip) {
   unqueue(clip);
-  worker.postMessage({ type: 'forget', id: clip.id, file: clip.length > LONGEST ? clip.whole || clip.file : null });
+  dropMix(clip);
+  const kept = clips.some((c) => c.pmv?.items().includes(clip.out)); // a PMV still needs it
+  worker.postMessage({ type: 'forget', id: clip.id, kept, file: clip.length > LONGEST ? clip.whole || clip.file : null });
   if (clip.url) URL.revokeObjectURL(clip.url);
   if (clip.picture) URL.revokeObjectURL(clip.picture);
   clips.splice(clips.indexOf(clip), 1);
@@ -689,16 +696,16 @@ setUpLooks(about.open, about.leave);
 setUpPosts(clipCalled);
 setUpPmv({
   clips: () => clips.filter((c) => c.out && !c.pmv),
-  /** `ask()` gives what to join, when it is time to. */
-  make: (ask) => {
+  make: (job) => {
     const n = clips.filter((c) => c.pmv).length;
-    const clip = addCard(new File([], n ? `My PMV ${n + 1}.mp4` : 'My PMV.mp4', { type: 'video/mp4' }), { pmv: ask, state: 'ready' });
+    const clip = addCard(new File([], n ? `My PMV ${n + 1}.mp4` : 'My PMV.mp4', { type: 'video/mp4' }), { pmv: job, state: 'ready' });
     offerPmv(clip);
     goHome();
     run([clip]);
     clip.li.scrollIntoView();
   },
 });
+setUpMix({ clipCalled, making, report, make: (clip) => { run([clip]); clip.li.scrollIntoView(); } });
 /** Gives this clip's settings to others. */
 onPage('copy', (id) => {
   const clip = clipCalled(id);

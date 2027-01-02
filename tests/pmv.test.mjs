@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { barsOf, beatsOf, createEar } from '../js/beat.js';
-import { planCuts } from '../js/cutlist.js';
+import { joinPiece, pieceAt, planCuts, planMix, planWords, splitPiece, swapClip } from '../js/cutlist.js';
 
 const RATE = 22050;
 let seed = 1;
@@ -115,4 +115,75 @@ test('moving parts are taken before still ones', () => {
   const busy = Array.from({ length: 40 }, (_, i) => (i >= 20 ? 1 : 0));
   const { pieces } = planCuts({ bars: barsOf(s.bands, s.step), duration: 12, clips: [{ long: 20, busy }, { long: 20, busy }], random });
   assert.ok(pieces.filter((p) => p.at >= 9.5).length > pieces.length * 0.7);
+});
+
+const loudSong = song(125, 64, { loud: (t) => (t > 32 ? 1 : 0.15) });
+const loudBars = barsOf(loudSong.bands, loudSong.step);
+test('slow cuts less, fast cuts more, and never faster than three a second', () => {
+  const list = clips(14, 9, 29, 12, 20, 7);
+  const many = (speed, bars = loudBars, duration = 64) => { const plan = planCuts({ bars, duration, clips: list, speed, random }); whole(plan, list); assert.ok(plan.pieces.every((p) => p.long > 0.35)); return plan.pieces.length; };
+  const [slow, usual, fast] = ['slow', 'song', 'fast'].map((s) => many(s));
+  assert.ok(slow < usual * 0.7 && fast > usual * 1.25, `${slow} ${usual} ${fast}`);
+  const quick = song(176, 40);
+  for (const s of ['slow', 'song', 'fast']) many(s, barsOf(quick.bands, quick.step), 40);
+});
+test('hits only come where it is loud, and can be picked', () => {
+  const list = clips(14, 9, 29);
+  const hits = (hit) => planCuts({ bars: loudBars, duration: 64, clips: list, hit, random }).pieces.filter((p) => p.hit);
+  for (const hit of ['zoom', 'flash', 'shake']) assert.ok(hits(hit).length > 10 && hits(hit).every((p) => p.hit === hit && p.from > 30));
+  assert.equal(hits('').length, 0);
+  assert.deepEqual([...new Set(hits('mix').map((p) => p.hit))].sort(), ['flash', 'shake', 'zoom']);
+});
+test('it starts where it is told to', () => {
+  const list = clips(14, 9, 29);
+  const plan = planCuts({ bars: loudBars, duration: 64, clips: list, length: 30, begin: 12, random });
+  whole(plan, list);
+  assert.equal(plan.start, 12);
+  const late = planCuts({ bars: loudBars, duration: 64, clips: list, length: 30, begin: 50, random });
+  whole(late, list);
+  assert.ok(Math.abs(late.total - 14) < 1e-6);
+});
+test('words come on the beat, in order, and not two at once', () => {
+  const at = { bars: loudBars, start: 10, total: 40 };
+  const lines = 'one two three\n\n  four   five\nsix';
+  for (const how of ['line', 'word']) {
+    const list = planWords({ words: lines, how, ...at });
+    assert.deepEqual(list.map((w) => w.text), how === 'line' ? ['one two three', 'four five', 'six'] : ['one', 'two', 'three', 'four', 'five', 'six']);
+    list.forEach((w, i) => {
+      assert.ok(loudSong.beats.some((t) => Math.abs(t - 10 - w.from) < 0.04), 'on a beat');
+      assert.ok(w.long > 0.3 && w.from + w.long <= (list[i + 1]?.from ?? 40) + 1e-6);
+    });
+    assert.ok(list[0].from > 3 && list.at(-1).from > 25, 'spread out');
+  }
+  assert.equal(planWords({ words: '', how: 'line', ...at }).length, 0);
+  const many = planWords({ words: Array(90).fill('a').join('\n'), how: 'line', ...at });
+  assert.ok(many.length > 10 && many.length < 90 && many.every((w) => w.from < 40));
+  assert.ok(planWords({ words: 'no beat\nat all', how: 'word', bars: [], start: 0, total: 20 }).length === 4);
+});
+test('a piece can be swapped, cut in two and joined, and the rest stays where it was', () => {
+  const list = clips(14, 9, 29, 1, 20);
+  const plan = planMix({ bars: loudBars, duration: 64, clips: list, asked: { length: 0, words: 'a' }, random });
+  const beats = loudBars.flatMap((b) => b.beats);
+  const good = (pieces) => { assert.ok(pieces); whole({ ...plan, pieces }, list); return pieces; };
+  const i = 5;
+  const p = plan.pieces[i];
+  const k = [0, 1, 2, 4].find((c) => c !== p.clip);
+  const swapped = good(swapClip(plan.pieces, i, k, list, random));
+  assert.equal(swapped[i].clip, k);
+  assert.ok(swapped.every((q, j) => j === i || q === plan.pieces[j]));
+  assert.equal(swapClip(plan.pieces, plan.pieces.findIndex((q) => q.long > 1.2), 3, list), null);
+  const long = plan.pieces.findIndex((q) => q.long > 1.5);
+  const two = good(splitPiece(plan.pieces, long, list, beats, random));
+  assert.equal(two.length, plan.pieces.length + 1);
+  assert.notEqual(two[long].clip, two[long + 1].clip);
+  assert.ok(beats.some((t) => Math.abs(t - two[long + 1].from) < 0.01));
+  const back = good(joinPiece(two, long, list));
+  assert.ok(Math.abs(back[long].long - plan.pieces[long].long) < 1e-6);
+  const short = plan.pieces.findIndex((q) => q.long < 0.6);
+  assert.equal(splitPiece(plan.pieces, short, list, beats), null);
+  assert.equal(joinPiece(plan.pieces, plan.pieces.length - 1, list), null);
+  const both = [{ clip: 3, at: 0, from: 0, long: 0.9, hit: '' }, { clip: 0, at: 0.2, from: 0.9, long: 1, hit: '' }];
+  assert.equal(joinPiece(both, 0, list)[0].clip, 0);
+  assert.equal(joinPiece([both[0], { ...both[1], clip: 3, at: 0 }], 0, list), null);
+  plan.pieces.forEach((q, j) => assert.equal(pieceAt(plan.pieces, q.from + 0.01), j));
 });

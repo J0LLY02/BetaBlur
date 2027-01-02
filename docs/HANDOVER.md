@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.4.8. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.4.9. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -51,6 +51,8 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - Cover size goes down to 50%. From 100% up, Pixelate fills every block a cover touches, so nothing in the box shows. Under 100% (`tight` in `js/covers.js`) it fills fewer of them, and from 70% down only blocks with their middle in the cover.
 - `leaveHim` in `js/covers.js` keeps a cover on her bum off his face and chest when he is behind her. It was only tried on made-up boxes, as there was no clip of it.
 - `js/tone.js` leaves out skin that is clearly another colour than her face. It compares two people in the same picture and must never become a guess at anyone's race. It was only tried on made-up pictures.
+- PMVs: `js/beat.js` listens to the song, `js/cutlist.js` plans which piece of which clip goes where, `js/join.js` makes the video from that plan. The editor (`js/mix.js`) changes the same plan and `js/reel.js` plays it live, with the effects and words of `js/hits.js` that the video uses too: change them there only, or the editor shows something else than people get. No piece is shorter than `SHORT`, which also keeps flashes under three a second. The owner is learning to make PMVs: one tool per page, and `#learn` explains how. It was only tried with a made-up song, and its speed on a real phone is not known.
+- The editor plays the song through Web Audio, not an `<audio>` element: Chrome jumps to slightly the wrong place in MP3s, which would put it off the beat.
 - The picture on the settings pages (`js/preview.js`) is a drawing covered by `makePlan` and `paintFrame`, the same as a clip, so it cannot show something a clip would not get. Only Glass and Solid are drawn by hand there, as they need outlines. Keep it a drawing, never a photo.
 - `LOOKAHEAD` in `js/covers.js` limits how far ahead any covering rule may look, because clips are saved while still being looked through.
 
@@ -88,7 +90,7 @@ There is no real phone or graphics chip here, so real speeds come from the owner
 
 1. The bigger detector and Glass on full-length videos, tuned on the owner's PC (Windows, AMD graphics) once it is running.
 2. PMVHaven and HypnoTube downloads going straight into Betablur through the Chrome add-on, using the site's own button.
-3. A proper PMV editor: timeline, trimming, cutting to the beat.
+3. More for the PMV editor, if the owner asks: slow motion, moving pieces about, tapping the beat by hand for songs where it is not found well.
 4. Covering pictures and videos while browsing.
 
 Parked by the owner: a paid or private version, GIFs, photos and stickers.

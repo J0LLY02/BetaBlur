@@ -21,6 +21,7 @@ t_roam() { SECOND=$CLIP THIRD=$V/twelve.mp4 B roam "$FACE" "$CLIP"; }
 t_scene() { B scene "$FACE" "$V/cuts.mp4"; }
 t_more() { CLIP=$V/cuts.mp4 SECOND=$V/three.mp4 MUSIC=$V/beat.mp3 B more "{}" "$V/cuts.mp4"; }
 t_pmv() { MANY=$V B pmv "$FACE" "$CLIP"; }
+t_mix() { MANY=$V B mix "$FACE" "$CLIP"; }
 t_glass() { B glass '{"style":"glass","parts":{"breasts-c":true}}' "$V/person.mp4"; }
 t_picking() { node tests/picking.mjs "$C" "$CLIP"; }
 t_sturdy() { node tests/sturdy.mjs "$C" "$CLIP" "$V/person.mp4"; }
@@ -36,7 +37,7 @@ one() {
   echo "$1: exit $code, $(grep -cE '^(PASS|ok)' "$O/$1.log") passed, $(grep -cE '^(FAIL|not ok)' "$O/$1.log") failed"
 }
 # Layout goes last, by itself: it needs the machine to be quiet.
-for n in "${@:-unit hides lines ui home own editor recover favourites posting batch roam scene more pmv glass picking sturdy share button trim long}"; do for t in $n; do
+for n in "${@:-unit hides lines ui home own editor recover favourites posting batch roam scene more pmv mix glass picking sturdy share button trim long}"; do for t in $n; do
   while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done
   one "$t" &
 done; done

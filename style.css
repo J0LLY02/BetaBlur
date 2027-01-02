@@ -125,6 +125,44 @@ li:has(.clip-body video) .pic { display: none; }
 .trim-says { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 input[type=range] { accent-color: var(--pink); }
 
+/* The PMV editor: the picture, and under it a strip that slides past a line. */
+#mix-top { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-bottom: 6px; margin-bottom: -6px; }
+#mix-box { position: relative; container-type: size; height: 34dvh; display: grid; place-items: center; background: #000; }
+#mix-view { width: min(100cqw, 100cqh * var(--ratio, 1)); aspect-ratio: var(--ratio, 1); }
+#mix-box > :not(canvas) { position: absolute; }
+#mix-box > button { bottom: 10px; min-height: 48px; }
+#mix-play { left: 10px; min-width: 84px; }
+#mix-undo { right: 10px; }
+#mix-time { left: 12px; top: 8px; font-weight: 700; font-size: .94rem; font-variant-numeric: tabular-nums; text-shadow: 0 1px 4px #000; }
+body[data-page=moment] :is(#mix-undo, #mix-time) { display: none; }
+@media (max-height: 560px) { #mix-top { position: static; } #mix-box { height: 50dvh; } }
+#mix-reel { position: relative; margin: 0 -20px; }
+#mix-reel::after { content: ""; position: absolute; inset: 0 auto 0 calc(50% - 2px); width: 4px; background: var(--white); pointer-events: none; }
+#mix-strip { container-type: inline-size; height: 112px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; background: var(--ink); }
+#mix-track { position: relative; height: 100%; }
+#mix-track > * { position: absolute; }
+#mix-track.says { --top: 24px; }
+.piece { top: var(--top, 4px); bottom: 30px; min-height: 0; padding: 0; background: var(--raised); overflow: hidden; }
+.piece canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; opacity: .6; }
+.piece[aria-current] canvas { opacity: 1; }
+.piece[aria-current] { outline: 3px solid var(--pink); outline-offset: -3px; }
+.piece i { position: absolute; left: 4px; bottom: 4px; width: 10px; height: 10px; background: var(--pink); } /* something happens as it starts */
+.said { top: 2px; height: 20px; padding: 0 4px; background: var(--white); color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.loud { bottom: 2px; background: var(--line); }
+#mix-undo:disabled { visibility: hidden; }
+#mix-hits button { padding-inline: 4px; }
+.quiet:disabled { opacity: .45; }
+#swap-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.film { display: grid; gap: 6px; padding: 0; font-size: .86rem; font-weight: 500; color: var(--soft); }
+.film canvas { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--panel); }
+.film[aria-pressed=true] { color: var(--pink); }
+.film[aria-pressed=true] canvas { outline: 4px solid var(--pink); outline-offset: -4px; }
+.film:disabled { opacity: .35; }
+.bars { display: flex; align-items: flex-end; gap: 1px; height: 44px; margin: 0 8px; }
+.bars i { flex: 1; background: var(--line); }
+:is(#moment-at, #remix-start) { display: block; width: 100%; height: 44px; margin: 0; }
+
+
 #alerts { max-width: 560px; margin: 0 auto; padding: 4px 20px; }
 .alert { background: #40311a; padding: 16px; margin-bottom: 8px; }
 .alert details { margin: 4px 0 8px; }

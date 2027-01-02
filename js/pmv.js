@@ -1,12 +1,13 @@
 // The PMV maker's pages: which clips, which music, and whether to cut them to its beat.
 import { $, el, onPage, refreshPage } from './pages.js';
+import { USUAL } from './cutlist.js';
 
 let picks = []; // finished clips, and files added here, in order
 let met = new Set(); // clips that were put in once: everything starts ticked, and stays out when taken out
 let added = [];
 let song = null;
 
-/** `clips()` gives the finished clips, `make(ask)` starts; ask() then says what to join. */
+/** `clips()` gives the finished clips, `make(job)` starts: { items(), music, keep, cut, plan }, as in join.js. */
 export function setUpPmv({ clips, make }) {
   const all = () => [...clips(), ...added];
   const nameOf = (p) => (p instanceof File ? p : p.file).name || 'Shared clip';
@@ -54,9 +55,9 @@ export function setUpPmv({ clips, make }) {
     const chosen = picks;
     const music = song;
     const keep = !song || $('pmv-keep').checked;
-    const cut = cutting() ? { length: Number($('pmv-length').value) } : null;
+    const cut = cutting() ? { ...USUAL, length: Number($('pmv-length').value), keep } : null;
     picks = [];
     met = new Set();
-    make(() => ({ items: chosen.map((p) => (p instanceof File ? p : p.out)).filter(Boolean), music, keep, cut }));
+    make({ items: () => chosen.map((p) => (p instanceof File ? p : p.out)).filter(Boolean), music, keep, cut, plan: null });
   };
 }

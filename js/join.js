@@ -4,14 +4,14 @@ import {
   EncodedPacketSink, Mp4OutputFormat, Output, Quality, VideoSampleSink, canEncodeVideo,
 } from '../lib/mediabunny/mediabunny.min.mjs';
 
+import { getLetters } from './badge.js';
 import { barsOf, createEar } from './beat.js';
-import { planCuts } from './cutlist.js';
+import { planMix } from './cutlist.js';
 import { device } from './device.js';
+import { paintPiece, paintWords, stillOf } from './hits.js';
 
 const FADE = 1.5; // the music fades out over this long (seconds)
 const SLOT = 0.5; // how finely it is noted how much moves in a clip, as in cutlist.js
-const PUNCH = 0.07; // how much closer the picture jumps on a cut where the song is loud
-const EASE = 0.22; // and how long it takes to settle
 
 /** How much moves in each half second of a clip, 0 to 1 among its own. Goes by how much each picture takes to store, so nothing needs to be looked at. */
 async function busyOf(track, first, long) {
@@ -96,10 +96,11 @@ export function frameFor(infos) {
 
 /**
  * `items` are finished clips in order, `music` a sound or video file or null.
- * `keep`: also keep the clips' own sound. `cut`: null to play them one after another, or { length } to cut pieces of them
- * to the beat of the music, that many seconds of it. `using` is what the engine lends, as for long.js.
+ * `keep`: also keep the clips' own sound. `cut`: null to play them one after another, or how to cut pieces of them to the
+ * beat of the music (see USUAL in cutlist.js). `plan`: one that was made before, perhaps changed in the editor.
+ * `using` is what the engine lends, as for long.js. Gives `mix` too if there is a plan: what the editor needs.
  */
-export async function makePmv(items, music, keep, cut, using, report) {
+export async function makePmv({ items, music, keep, cut, plan }, using, report) {
   const { check, careful } = using;
   const clips = [];
   let song = null;
@@ -129,27 +130,35 @@ export async function makePmv(items, music, keep, cut, using, report) {
       if (!track || !(await track.canDecode())) throw using.fail('That music file could not be played. Try an MP3 or M4A instead.');
       song.track = track;
     }
-    /** What plays when: [{ clip, first, from, long, punch }]. `first` is where in the clip, `from` where in the PMV. */
+    /** What plays when: [{ clip, first, from, long, hit }]. `first` is where in the clip, `from` where in the PMV. */
     let pieces = [];
     let songFrom = null;
+    let mix = null;
     if (song && cut) {
       const began = await song.track.getFirstTimestamp();
-      const length = await song.track.computeDuration() - began;
-      const ear = createEar();
-      for await (const heardNow of new AudioSampleSink(song.track).samples()) {
-        try {
-          check();
-          const n = heardNow.numberOfFrames;
-          const sides = [0, Math.min(1, heardNow.numberOfChannels - 1)].map((planeIndex) => { const d = new Float32Array(n); heardNow.copyTo(d, { planeIndex, format: 'f32-planar' }); return d; });
-          ear.add(...sides, n, heardNow.sampleRate);
-          report('listen', Math.min(1, (heardNow.timestamp - began) / length));
-        } finally { heardNow.close(); }
+      if (!plan) {
+        const duration = await song.track.computeDuration() - began;
+        const ear = createEar();
+        for await (const heardNow of new AudioSampleSink(song.track).samples()) {
+          try {
+            check();
+            const n = heardNow.numberOfFrames;
+            const sides = [0, Math.min(1, heardNow.numberOfChannels - 1)].map((planeIndex) => { const d = new Float32Array(n); heardNow.copyTo(d, { planeIndex, format: 'f32-planar' }); return d; });
+            ear.add(...sides, n, heardNow.sampleRate);
+            report('listen', Math.min(1, (heardNow.timestamp - began) / duration));
+          } finally { heardNow.close(); }
+        }
+        for (const clip of clips) { check(); clip.busy = await busyOf(clip.track, clip.first, clip.long).catch(() => null); }
+        const about = { bars: barsOf(ear.bands, ear.step), duration, clips: clips.map(({ long, busy, first, info }) => ({ long, busy, first, width: info.width, height: info.height })) };
+        plan = planMix({ ...about, asked: cut });
+        mix = { ...about, began, width: W, height: H };
       }
-      for (const clip of clips) { check(); clip.busy = await busyOf(clip.track, clip.first, clip.long).catch(() => null); }
-      const plan = planCuts({ bars: barsOf(ear.bands, ear.step), duration: length, clips, length: cut.length || Infinity });
-      pieces = plan.pieces.map(({ clip, at, from, long, punch }) => ({ clip: clips[clip], first: clips[clip].first + at, from, long, punch }));
+      // A clip may have been made again since, and be shorter now.
+      pieces = plan.pieces.map(({ clip, at, from, long, hit }) => ({ clip: clips[clip], first: clips[clip].first + Math.max(0, Math.min(at, clips[clip].long - long)), from, long, hit }));
       total = plan.total;
       songFrom = began + plan.start;
+      mix = { ...mix, plan, stills: [] };
+      if (plan.words.length) await getLetters();
     } else {
       for (const clip of clips) { pieces.push({ clip, first: clip.first, from: total, long: clip.long }); total += clip.long; }
     }
@@ -212,10 +221,8 @@ export async function makePmv(items, music, keep, cut, using, report) {
     output.setMetadataTags({});
     await output.start();
     let count = 0;
-    for (const { clip: { track, info }, first, from, long, punch } of pieces) {
-      const k = Math.min(W / info.width, H / info.height);
-      const [w, h] = [info.width * k, info.height * k];
-      const fits = W - w < W * 0.02 && H - h < H * 0.02;
+    for (const { clip: { track, info }, first, from, long, hit } of pieces) {
+      let begun = false;
       for await (const frame of new VideoSampleSink(track).samples(first, first + long)) {
         let t;
         let lasts;
@@ -224,18 +231,10 @@ export async function makePmv(items, music, keep, cut, using, report) {
           t = Math.max(0, frame.timestamp - first);
           if (t >= long - 1e-6) continue;
           lasts = Math.min(frame.duration || 1 / fps, long - t);
-          // On a hard beat the picture jumps closer, and settles at once.
-          const z = punch ? 1 + PUNCH * Math.max(0, 1 - t / EASE) ** 2 : 1;
-          if (fits) frame.draw(ctx, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z);
-          else { // another shape: a soft copy of itself fills the edges
-            const s = Math.max(24 / w, 24 / h);
-            frame.draw(small, (24 - w * s) / 2, (24 - h * s) / 2, w * s, h * s);
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(small.canvas, 0, 0, W, H);
-            ctx.fillStyle = '#0006';
-            ctx.fillRect(0, 0, W, H);
-            frame.draw(ctx, (W - w * z) / 2, (H - h * z) / 2, w * z, h * z);
-          }
+          paintPiece(ctx, small, (c, x, y, w, h) => frame.draw(c, x, y, w, h), info, hit, t);
+          if (mix && !begun) mix.stills.push(stillOf((c, x, y, w, h) => frame.draw(c, x, y, w, h), info));
+          if (mix) paintWords(ctx, plan.words, from + t);
+          begun = true;
         } finally { frame.close(); }
         if ([ctx, small].some((c) => c.isContextLost?.())) throw using.lost('The graphics chip was taken away while painting');
         await soundTo(from + t + 0.5);
@@ -243,12 +242,13 @@ export async function makePmv(items, music, keep, cut, using, report) {
         count++;
         report('pmv', Math.min(1, (from + t) / total));
       }
+      if (mix && !begun) mix.stills.push(null);
     }
     await soundTo(Infinity);
     await output.finalize();
     const file = await out.result();
     await out.done();
-    return { file, count, info: { codec: 'avc', width: W, height: H, rotation: 0, duration: total, audio: sound ? 'aac' : null } };
+    return { file, count, mix, info: { codec: 'avc', width: W, height: H, rotation: 0, duration: total, audio: sound ? 'aac' : null } };
   } catch (e) {
     await output?.cancel().catch(() => {});
     await out.discard();
