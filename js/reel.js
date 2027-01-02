@@ -195,6 +195,8 @@ export function createStills(stillOf) {
   return {
     /** `wanted()` is asked when it is its turn: false if nobody needs it any more. */
     get(file, at, wanted) { return (last = last.then(() => (wanted() ? make(file, at) : null)).catch(() => null)); },
+    /** When all that was asked for is made. */
+    done: () => last,
     close() { for (const { input } of open.values()) input.dispose(); open.clear(); },
   };
 }

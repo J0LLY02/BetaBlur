@@ -36,6 +36,7 @@
 <link rel="modulepreload" href="js/pmv.js">
 <link rel="modulepreload" href="js/reel.js">
 <link rel="modulepreload" href="js/hits.js">
+<link rel="modulepreload" href="js/shotpage.js">
 <link rel="modulepreload" href="js/cutlist.js">
 <link rel="modulepreload" href="js/niches.js">
 <link rel="modulepreload" href="js/post.js">
@@ -56,6 +57,7 @@
   <a class="more" data-on="cover" id="add" href="#add">Add</a>
   <a class="more" data-on="favourites" href="#new" hidden>Add</a>
   <button class="more" data-on="download" id="web-again" hidden>Reload</button>
+  <button class="more" data-on="shots" id="shots-clear" hidden>Clear</button>
 </header>
 <div id="alerts" aria-live="polite"></div>
 
@@ -278,8 +280,16 @@
   <div class="rows"><label class="row">Add saved videos<input id="pmv-files" type="file" accept="video/mp4,video/*" multiple hidden></label></div>
   <p class="hint">You can pick lots at once. They go in as they are, so pick ones you have already covered.</p>
   <div id="pmv-list" class="rows"></div>
+  <div class="rows"><a id="pmv-shots" class="row" href="#shots">Pick your shots<span class="now" id="pmv-picked"></span></a></div>
   <a id="pmv-next" class="button" href="#music">Next: music</a>
   <div class="rows"><a class="row" href="#learn">How to make a good PMV</a></div>
+</section>
+
+<section data-page="shots" data-title="Pick your shots" data-up="pmv" hidden>
+  <div id="shot-box"><video id="shot-view" muted playsinline></video><p id="shot-says" class="hint">Tap a shot to see it and pick it.</p></div>
+  <p id="shots-hint" class="hint">Your clips are cut into shots. Pick the good ones, and only those go in. Pick none to use them all.</p>
+  <div id="shots-list"></div>
+  <button id="shots-done" class="big">Done</button>
 </section>
 
 <section data-page="music" data-title="Music" data-up="pmv" hidden>
@@ -367,7 +377,10 @@
       <p id="remix-from" class="hint"></p>
     </div>
   </div>
-  <div class="rows"><label class="row"><span>Keep the clips' own sound too</span><input id="remix-keep" type="checkbox"></label></div>
+  <div class="rows">
+    <a id="remix-shots" class="row" href="#shots">Pick your shots<span class="now" id="remix-picked"></span></a>
+    <label class="row"><span>Keep the clips' own sound too</span><input id="remix-keep" type="checkbox"></label>
+  </div>
   <p class="hint">This makes all new pieces, so what you changed on single ones is gone. Undo brings it back.</p>
   <button id="remix-go" class="big">Mix it</button>
 </section>
@@ -378,6 +391,7 @@
       <li><strong>Pick the song first.</strong> It needs a clear, hard beat, and a moment where it kicks in. That moment is the drop.</li>
       <li><strong>Pick one idea.</strong> One theme, one kind of clip or one mood. Ten clips that belong together beat thirty that don't.</li>
       <li><strong>Use sharp clips of the same shape.</strong> Ten or more, all tall or all wide, so nobody sees the same one all the time.</li>
+      <li><strong>Pick your shots.</strong> A shot is the one good moment in a clip: two or three seconds where something happens. Skip the waiting, the shaky bits and anything you would scroll past.</li>
       <li><strong>Let it make the first mix.</strong> Then watch it once without touching anything, and remember where you got bored.</li>
       <li><strong>Fix only those pieces.</strong> Swap the clip, or pick a better moment in it. A few good swaps do more than any effect.</li>
       <li><strong>Land movements on the beat.</strong> In Pick the moment, nudge until something moves exactly on the drum. This is what good makers spend their time on.</li>

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { barsOf, beatsOf, createEar } from '../js/beat.js';
-import { joinPiece, pieceAt, planCuts, planMix, planWords, splitPiece, swapClip } from '../js/cutlist.js';
+import { joinPiece, pieceAt, planCuts, planMix, planWords, shotsIn, splitPiece, swapClip } from '../js/cutlist.js';
 
 const RATE = 22050;
 let seed = 1;
@@ -186,4 +186,35 @@ test('a piece can be swapped, cut in two and joined, and the rest stays where it
   assert.equal(joinPiece(both, 0, list)[0].clip, 0);
   assert.equal(joinPiece([both[0], { ...both[1], clip: 3, at: 0 }], 0, list), null);
   plan.pieces.forEach((q, j) => assert.equal(pieceAt(plan.pieces, q.from + 0.01), j));
+});
+
+const over = (p, clip) => (clip.cuts || []).some((t) => p.at < t - 1e-6 && p.at + p.long > t + 1e-6);
+test('a clip is offered in shots: cut where it cuts itself, and long ones in parts', () => {
+  const shots = shotsIn({ long: 14, cuts: [4, 4.3, 7] });
+  assert.ok(shots.every((s) => s.long >= 0.5 && s.long < 5));
+  for (const t of [0, 4.3, 7]) assert.ok(shots.some((s) => Math.abs(s.from - t) < 1e-9), String(t));
+  assert.ok(Math.abs(shots.reduce((a, s) => a + s.long, 0) - 13.7) < 1e-6, 'all but the bit that is too short');
+  assert.equal(shotsIn({ long: 0.4 }).length, 1);
+});
+test('no piece goes over a cut in its clip if another clip can do it', () => {
+  const list = [{ long: 20, cuts: [3, 6, 7, 12] }, { long: 9, cuts: [1, 2, 3, 4, 5, 6, 7, 8] }, { long: 15 }, { long: 11, cuts: [5.5] }];
+  for (const speed of ['slow', 'song', 'fast']) {
+    const plan = planCuts({ bars: loudBars, duration: 64, clips: list, speed, random });
+    whole(plan, list);
+    assert.equal(plan.pieces.filter((p) => over(p, list[p.clip])).length, 0, speed);
+    assert.ok(new Set(plan.pieces.map((p) => p.clip)).size >= 3);
+  }
+});
+test('with picked shots, only those go in', () => {
+  const list = [{ long: 20, good: [[3, 3], [6, 3], [15, 2.5]] }, { long: 15 }, { long: 9, good: [[2, 3]] }, { long: 12, cuts: [6], good: [[3, 3], [6, 3]] }];
+  const plan = planCuts({ bars: loudBars, duration: 64, clips: list, random });
+  whole(plan, list);
+  for (const p of plan.pieces) {
+    assert.notEqual(p.clip, 1);
+    const inside = { 0: [[3, 9], [15, 17.5]], 2: [[2, 5]], 3: [[3, 6], [6, 9]] }[p.clip];
+    assert.ok(inside.some(([a, b]) => p.at >= a - 1e-6 && p.at + p.long <= b + 1e-6), JSON.stringify(p));
+  }
+  // One short shot and a slow mix: still something, without holes.
+  const one = [{ long: 10, good: [[4, 1]] }];
+  whole(planCuts({ bars: loudBars, duration: 64, clips: one, speed: 'slow', random }), one);
 });

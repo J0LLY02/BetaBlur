@@ -3,6 +3,7 @@ import { $, el, goBack, goHome, onPage, say } from './pages.js';
 import { joinPiece, pieceAt, planMix, planWords, splitPiece, swapClip } from './cutlist.js';
 import { stillOf } from './hits.js';
 import { createReel, createStills } from './reel.js';
+import { countPicks, fileOf, picksOf, showShotsOf } from './shotpage.js';
 
 const PACE = 96; // how long a second is on the strip, in pixels
 const INSIDE = 0.03; // seconds: a tapped piece is shown from just inside it
@@ -209,7 +210,7 @@ export function setUpMix(using) {
       onError(e) { reel.stop(); app.report('This could not be played here. You can still make the PMV.', { stage: 'PMV editor', error: e?.message }); },
     });
     stills ??= createStills(stillOf);
-    const files = clip.pmv.items();
+    const files = clip.pmv.sources.map(fileOf);
     if (on?.clip !== clip || on.mix !== clip.mix || files.some((f, i) => f !== on.files[i])) { // one may have been covered again meanwhile
       on = { clip, mix: clip.mix, files };
       now = 0;
@@ -325,6 +326,7 @@ export function setUpMix(using) {
     const { bars, duration } = on.mix;
     for (const k of ['speed', 'hit', 'length']) $(`remix-${k}`).value = asked[k];
     $('remix-keep').checked = asked.keep;
+    $('remix-picked').textContent = countPicks(on.clip.pmv.sources) || 'All';
     $('remix-part').value = asked.start === null ? 'best' : 'own';
     $('remix-start').max = Math.max(0, duration - 5);
     $('remix-start').value = asked.start ?? on.mix.plan.start;
@@ -344,8 +346,10 @@ export function setUpMix(using) {
   $('remix-start').oninput = drawPart;
   $('remix-start').onchange = listen;
   $('remix-part').onchange = () => { drawPart(); if ($('remix-part').value === 'own') listen(); else reel.stop(); };
+  $('remix-shots').onclick = () => showShotsOf(() => on.clip.pmv.sources);
   $('remix-go').onclick = () => {
-    const { mix } = on;
+    const { mix, clip } = on;
+    mix.clips = mix.clips.map((c, k) => ({ ...c, ...picksOf(clip.pmv.sources[k]) }));
     Object.assign(asked, {
       speed: $('remix-speed').value, hit: $('remix-hit').value, length: Number($('remix-length').value), keep: $('remix-keep').checked,
       start: $('remix-part').value === 'own' ? Number($('remix-start').value) : null,

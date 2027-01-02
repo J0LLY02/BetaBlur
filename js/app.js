@@ -12,11 +12,12 @@ import { setUpLooks } from './looks.js';
 import { $, el, go, goHome, here, linkTo, onPage, refreshPage, say, showPage } from './pages.js';
 import { dropMix, keepMix, setUpMix } from './mix.js';
 import { setUpPmv } from './pmv.js';
+import { fileOf, picksOf, setUpShots } from './shotpage.js';
 import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, paintSwatches, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.4.9';
+export const VERSION = '1.5.0';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -357,7 +358,12 @@ function next() {
   if (clip.pmv) {
     clip.began = Date.now();
     clip.body.replaceChildren();
-    worker.postMessage({ type: 'run', id: clip.id, settings: {}, manual: [], pmv: { ...clip.pmv, items: clip.pmv.items() } });
+    const { sources, music, keep, cut, plan } = clip.pmv;
+    const { bars, duration } = clip.mix || {};
+    worker.postMessage({
+      type: 'run', id: clip.id, settings: {}, manual: [],
+      pmv: { items: sources.map(fileOf), music, keep, cut, plan, known: sources.map((p, k) => ({ ...clip.mix?.clips[k], ...picksOf(p) })), tune: bars && { bars, duration } },
+    });
     return;
   }
   if (clip.planning) {
@@ -426,7 +432,7 @@ function advance() {
   finishRun();
 }
 
-const STAGE = { model: ['Getting ready', 0, 5], find: ['Finding what to cover', 5, 30], body: ['Finding her outline', 30, 50], follow: ['Following your marks', 50, 60], export: ['Making the new clip', 60, 100], make: ['Covering your clip', 5, 100], long: ['Covering your video', 0, 97], join: ['Putting it together', 97, 100], listen: ['Listening for the beat', 0, 8], pmv: ['Making your PMV', 8, 100] };
+const STAGE = { model: ['Getting ready', 0, 5], find: ['Finding what to cover', 5, 30], body: ['Finding her outline', 30, 50], follow: ['Following your marks', 50, 60], export: ['Making the new clip', 60, 100], make: ['Covering your clip', 5, 100], long: ['Covering your video', 0, 97], join: ['Putting it together', 97, 100], listen: ['Listening for the beat', 0, 5], shots: ['Finding the shots', 5, 10], pmv: ['Making your PMV', 10, 100] };
 function setProgress(stage, p) {
   if (busy.stopping) return;
   const [name, a, b] = STAGE[stage];
@@ -681,7 +687,7 @@ function edit(clip) {
 function removeClip(clip) {
   unqueue(clip);
   dropMix(clip);
-  const kept = clips.some((c) => c.pmv?.items().includes(clip.out)); // a PMV still needs it
+  const kept = clips.some((c) => c.pmv?.sources.includes(clip)); // a PMV still needs it
   worker.postMessage({ type: 'forget', id: clip.id, kept, file: clip.length > LONGEST ? clip.whole || clip.file : null });
   if (clip.url) URL.revokeObjectURL(clip.url);
   if (clip.picture) URL.revokeObjectURL(clip.picture);
@@ -706,6 +712,7 @@ setUpPmv({
   },
 });
 setUpMix({ clipCalled, making, report, make: (clip) => { run([clip]); clip.li.scrollIntoView(); } });
+setUpShots();
 /** Gives this clip's settings to others. */
 onPage('copy', (id) => {
   const clip = clipCalled(id);

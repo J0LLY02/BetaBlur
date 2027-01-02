@@ -166,6 +166,6 @@ export default async ({ page, outDir }) => {
   await page.click('text=Remove this clip');
   await open('cover');
   await page.waitForTimeout(400);
-  const there = await page.evaluate(async () => { const c = window.__clips.at(-1); const f = c.pmv.items(); return [window.__clips.length, f.length, (await f[0].slice(0, 99).arrayBuffer().catch(() => null))?.byteLength]; });
+  const there = await page.evaluate(async () => { const c = window.__clips.at(-1); const f = c.pmv.sources.map((p) => (p instanceof File ? p : p.out)); return [window.__clips.length, f.length, (await f[0].slice(0, 99).arrayBuffer().catch(() => null))?.byteLength]; });
   ok('a PMV keeps the clips it is made of', there.join() === '1,7,99', there.join());
 };

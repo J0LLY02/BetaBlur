@@ -1,6 +1,6 @@
 # Handover
 
-Written at V1.4.9. Read this, then `README.md` (what each part is). Update both when something here stops being true.
+Written at V1.5.0. Read this, then `README.md` (what each part is). Update both when something here stops being true.
 
 ## What it is
 
@@ -52,6 +52,7 @@ The owner is not a programmer and mostly works from a phone. Replies should be s
 - `leaveHim` in `js/covers.js` keeps a cover on her bum off his face and chest when he is behind her. It was only tried on made-up boxes, as there was no clip of it.
 - `js/tone.js` leaves out skin that is clearly another colour than her face. It compares two people in the same picture and must never become a guess at anyone's race. It was only tried on made-up pictures.
 - PMVs: `js/beat.js` listens to the song, `js/cutlist.js` plans which piece of which clip goes where, `js/join.js` makes the video from that plan. The editor (`js/mix.js`) changes the same plan and `js/reel.js` plays it live, with the effects and words of `js/hits.js` that the video uses too: change them there only, or the editor shows something else than people get. No piece is shorter than `SHORT`, which also keeps flashes under three a second. The owner is learning to make PMVs: one tool per page, and `#learn` explains how. It was only tried with a made-up song, and its speed on a real phone is not known.
+- PMV shots: `js/cuts.js` finds where a clip cuts itself, by comparing the pictures that are stored whole and looking closer only where two differ. No piece goes over such a cut if another clip can do it. `js/shotpage.js` is the page where shots are picked; once any is picked, only picked ones go in. On the cleared test clips it found the same cuts as looking at every picture, give or take one. Slow fades are not noticed.
 - The editor plays the song through Web Audio, not an `<audio>` element: Chrome jumps to slightly the wrong place in MP3s, which would put it off the beat.
 - The picture on the settings pages (`js/preview.js`) is a drawing covered by `makePlan` and `paintFrame`, the same as a clip, so it cannot show something a clip would not get. Only Glass and Solid are drawn by hand there, as they need outlines. Keep it a drawing, never a photo.
 - `LOOKAHEAD` in `js/covers.js` limits how far ahead any covering rule may look, because clips are saved while still being looked through.

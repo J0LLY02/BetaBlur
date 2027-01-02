@@ -7,6 +7,7 @@ import {
 import { getLetters } from './badge.js';
 import { barsOf, createEar } from './beat.js';
 import { planMix } from './cutlist.js';
+import { findCuts } from './cuts.js';
 import { device } from './device.js';
 import { paintPiece, paintWords, stillOf } from './hits.js';
 
@@ -22,6 +23,22 @@ async function busyOf(track, first, long) {
   }
   const order = [...sums].sort((a, b) => a - b);
   return Array.from(sums, (v) => order.indexOf(v) / Math.max(1, order.length - 1));
+}
+
+/** The bars of a song, and how long it is. */
+async function listenTo(track, began, check, report) {
+  const duration = await track.computeDuration() - began;
+  const ear = createEar();
+  for await (const now of new AudioSampleSink(track).samples()) {
+    try {
+      check();
+      const n = now.numberOfFrames;
+      const sides = [0, Math.min(1, now.numberOfChannels - 1)].map((planeIndex) => { const d = new Float32Array(n); now.copyTo(d, { planeIndex, format: 'f32-planar' }); return d; });
+      ear.add(...sides, n, now.sampleRate);
+      report('listen', Math.min(1, (now.timestamp - began) / duration));
+    } finally { now.close(); }
+  }
+  return { bars: barsOf(ear.bands, ear.step), duration };
 }
 
 /** Reads sound at one speed whatever speed it was made at, a stretch at a time. */
@@ -98,9 +115,10 @@ export function frameFor(infos) {
  * `items` are finished clips in order, `music` a sound or video file or null.
  * `keep`: also keep the clips' own sound. `cut`: null to play them one after another, or how to cut pieces of them to the
  * beat of the music (see USUAL in cutlist.js). `plan`: one that was made before, perhaps changed in the editor.
- * `using` is what the engine lends, as for long.js. Gives `mix` too if there is a plan: what the editor needs.
+ * `known`: what is known about each clip already ({ long, busy, cuts, good }, as in cutlist.js) or null, `tune` about the
+ * song ({ bars, duration }). `using` is what the engine lends, as for long.js. Gives `mix` too if there is a plan: what the editor needs.
  */
-export async function makePmv({ items, music, keep, cut, plan }, using, report) {
+export async function makePmv({ items, music, keep, cut, plan, known = [], tune = null }, using, report) {
   const { check, careful } = using;
   const clips = [];
   let song = null;
@@ -137,19 +155,16 @@ export async function makePmv({ items, music, keep, cut, plan }, using, report) 
     if (song && cut) {
       const began = await song.track.getFirstTimestamp();
       if (!plan) {
-        const duration = await song.track.computeDuration() - began;
-        const ear = createEar();
-        for await (const heardNow of new AudioSampleSink(song.track).samples()) {
-          try {
-            check();
-            const n = heardNow.numberOfFrames;
-            const sides = [0, Math.min(1, heardNow.numberOfChannels - 1)].map((planeIndex) => { const d = new Float32Array(n); heardNow.copyTo(d, { planeIndex, format: 'f32-planar' }); return d; });
-            ear.add(...sides, n, heardNow.sampleRate);
-            report('listen', Math.min(1, (heardNow.timestamp - began) / duration));
-          } finally { heardNow.close(); }
+        tune ??= await listenTo(song.track, began, check, report);
+        const films = [];
+        for (const [k, { track, first, long, info }] of clips.entries()) {
+          report('shots', k / clips.length);
+          const had = known[k] && Math.abs((known[k].long ?? long) - long) < 0.05 ? known[k] : {};
+          const busy = had.busy ?? await busyOf(track, first, long).catch(() => null);
+          const cuts = had.cuts ?? await findCuts(track, first, long, check).catch((e) => { check(); console.warn(e); return []; });
+          films.push({ long, busy, cuts, good: known[k]?.good, first, width: info.width, height: info.height });
         }
-        for (const clip of clips) { check(); clip.busy = await busyOf(clip.track, clip.first, clip.long).catch(() => null); }
-        const about = { bars: barsOf(ear.bands, ear.step), duration, clips: clips.map(({ long, busy, first, info }) => ({ long, busy, first, width: info.width, height: info.height })) };
+        const about = { ...tune, clips: films };
         plan = planMix({ ...about, asked: cut });
         mix = { ...about, began, width: W, height: H };
       }

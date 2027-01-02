@@ -1,13 +1,14 @@
 // The PMV maker's pages: which clips, which music, and whether to cut them to its beat.
 import { $, el, onPage, refreshPage } from './pages.js';
 import { USUAL } from './cutlist.js';
+import { countPicks, showShotsOf } from './shotpage.js';
 
 let picks = []; // finished clips, and files added here, in order
 let met = new Set(); // clips that were put in once: everything starts ticked, and stays out when taken out
 let added = [];
 let song = null;
 
-/** `clips()` gives the finished clips, `make(job)` starts: { items(), music, keep, cut, plan }, as in join.js. */
+/** `clips()` gives the finished clips, `make(job)` starts: { sources, music, keep, cut, plan }, as in join.js, `sources` being clips or files. */
 export function setUpPmv({ clips, make }) {
   const all = () => [...clips(), ...added];
   const nameOf = (p) => (p instanceof File ? p : p.file).name || 'Shared clip';
@@ -27,10 +28,13 @@ export function setUpPmv({ clips, make }) {
       b.onclick = () => { picks = n ? picks.filter((q) => q !== p) : [...picks, p]; refreshPage('pmv'); };
       return b;
     }));
+    $('pmv-shots').hidden = !picks.length;
+    $('pmv-picked').textContent = countPicks(picks) || 'All';
     const next = $('pmv-next');
     next.textContent = picks.length ? 'Next: music' : list.length ? 'Pick some clips' : 'Add some videos first';
     next.toggleAttribute('aria-disabled', !picks.length);
   });
+  $('pmv-shots').onclick = () => showShotsOf(() => picks);
   $('pmv-next').onclick = (e) => { if (!picks.length) e.preventDefault(); };
   $('pmv-files').onchange = (e) => {
     added.push(...[...e.target.files].filter((f) => f.size));
@@ -58,6 +62,6 @@ export function setUpPmv({ clips, make }) {
     const cut = cutting() ? { ...USUAL, length: Number($('pmv-length').value), keep } : null;
     picks = [];
     met = new Set();
-    make({ items: () => chosen.map((p) => (p instanceof File ? p : p.out)).filter(Boolean), music, keep, cut, plan: null });
+    make({ sources: chosen, music, keep, cut, plan: null });
   };
 }
