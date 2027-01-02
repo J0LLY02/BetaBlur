@@ -270,19 +270,26 @@
 </section>
 
 <section data-page="pmv" data-title="PMV maker" data-up="cover" hidden>
-  <p class="hint">Tap your clips in the order you want them.</p>
-  <div id="pmv-list" class="rows"></div>
+  <p id="pmv-hint" class="hint"></p>
   <div class="rows"><label class="row">Add saved videos<input id="pmv-files" type="file" accept="video/mp4,video/*" multiple hidden></label></div>
-  <p class="hint">Videos you add here go in as they are, so pick ones you have already covered.</p>
+  <p class="hint">You can pick lots at once. They go in as they are, so pick ones you have already covered.</p>
+  <div id="pmv-list" class="rows"></div>
   <a id="pmv-next" class="button" href="#music">Next: music</a>
 </section>
 
 <section data-page="music" data-title="Music" data-up="pmv" hidden>
   <div class="rows">
     <label class="row">Choose music<span class="now" id="pmv-song"></span><input id="pmv-music" type="file" accept="audio/*,video/*" hidden></label>
+  </div>
+  <div class="rows">
+    <label class="row" id="pmv-cut-row"><span>Cut to the beat</span><input id="pmv-cut" type="checkbox" checked></label>
     <label class="row" id="pmv-keep-row"><span>Keep the clips' own sound too</span><input id="pmv-keep" type="checkbox"></label>
   </div>
-  <p class="hint">The music fades out at the end. If it is shorter than your clips, it starts again.</p>
+  <div class="field" id="pmv-length-row">
+    <label for="pmv-length">How long</label>
+    <select id="pmv-length"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option><option value="0">The whole song</option></select>
+  </div>
+  <p id="pmv-says" class="hint"></p>
   <button id="pmv-go" class="big">Make my PMV</button>
 </section>
 

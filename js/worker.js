@@ -651,8 +651,8 @@ async function runLong(id, file, settings, report) {
 }
 
 /** Joins finished clips into one, with music. */
-async function runPmv({ id, items, music, keep }, report) {
-  const make = (careful) => () => makePmv(items, music, keep, {
+async function runPmv({ id, items, music, keep, cut = null }, report) {
+  const make = (careful) => () => makePmv(items, music, keep, cut, {
     careful, open: (f) => open(f, true), check: checkStop, bitrateFor: pickBitrate, target: () => makeTarget(id), aacReady,
     rate: (fps) => { frameRate = fps; },
     fail: (message) => new UserError(message),

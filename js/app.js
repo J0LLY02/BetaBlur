@@ -15,7 +15,7 @@ import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, paintSwatches, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.4.8';
+export const VERSION = '1.4.9';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -425,7 +425,7 @@ function advance() {
   finishRun();
 }
 
-const STAGE = { model: ['Getting ready', 0, 5], find: ['Finding what to cover', 5, 30], body: ['Finding her outline', 30, 50], follow: ['Following your marks', 50, 60], export: ['Making the new clip', 60, 100], make: ['Covering your clip', 5, 100], long: ['Covering your video', 0, 97], join: ['Putting it together', 97, 100], pmv: ['Making your PMV', 0, 100] };
+const STAGE = { model: ['Getting ready', 0, 5], find: ['Finding what to cover', 5, 30], body: ['Finding her outline', 30, 50], follow: ['Following your marks', 50, 60], export: ['Making the new clip', 60, 100], make: ['Covering your clip', 5, 100], long: ['Covering your video', 0, 97], join: ['Putting it together', 97, 100], listen: ['Listening for the beat', 0, 8], pmv: ['Making your PMV', 8, 100] };
 function setProgress(stage, p) {
   if (busy.stopping) return;
   const [name, a, b] = STAGE[stage];
@@ -588,7 +588,8 @@ function showPmv(clip, m) {
   clip.info = m.info;
   clip.result = null;
   clip.status.textContent = `Done in ${tookFor(clip)}. ${secs(m.info.duration)} long.`;
-  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name, m.info), postLink(clip));
+  const mixed = clip.pmv().cut; // cut to the beat: it comes out different every time
+  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name, m.info), ...(mixed ? [el('button', { className: 'quiet', textContent: 'Mix it again', onclick: () => run([clip]) })] : []), postLink(clip));
 }
 const offerPmv = (clip) => clip.body.replaceChildren(el('button', { className: 'button', textContent: 'Make it', onclick: () => run([clip]) }));
 

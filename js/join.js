@@ -1,12 +1,28 @@
 // Joins finished clips into one video, with music over them.
 import {
   AudioSample, AudioSampleSink, AudioSampleSource, CanvasSource, Input, BlobSource, ALL_FORMATS,
-  Mp4OutputFormat, Output, Quality, VideoSampleSink, canEncodeVideo,
+  EncodedPacketSink, Mp4OutputFormat, Output, Quality, VideoSampleSink, canEncodeVideo,
 } from '../lib/mediabunny/mediabunny.min.mjs';
 
+import { barsOf, createEar } from './beat.js';
+import { planCuts } from './cutlist.js';
 import { device } from './device.js';
 
 const FADE = 1.5; // the music fades out over this long (seconds)
+const SLOT = 0.5; // how finely it is noted how much moves in a clip, as in cutlist.js
+const PUNCH = 0.07; // how much closer the picture jumps on a cut where the song is loud
+const EASE = 0.22; // and how long it takes to settle
+
+/** How much moves in each half second of a clip, 0 to 1 among its own. Goes by how much each picture takes to store, so nothing needs to be looked at. */
+async function busyOf(track, first, long) {
+  const sums = new Float32Array(Math.max(1, Math.ceil(long / SLOT)));
+  for await (const p of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
+    const k = Math.floor((p.timestamp - first) / SLOT);
+    if (p.type !== 'key' && k >= 0 && k < sums.length) sums[k] += p.byteLength;
+  }
+  const order = [...sums].sort((a, b) => a - b);
+  return Array.from(sums, (v) => order.indexOf(v) / Math.max(1, order.length - 1));
+}
 
 /** Reads sound at one speed whatever speed it was made at, a stretch at a time. */
 export class Tape {
@@ -80,9 +96,10 @@ export function frameFor(infos) {
 
 /**
  * `items` are finished clips in order, `music` a sound or video file or null.
- * `keep`: also keep the clips' own sound. `using` is what the engine lends, as for long.js.
+ * `keep`: also keep the clips' own sound. `cut`: null to play them one after another, or { length } to cut pieces of them
+ * to the beat of the music, that many seconds of it. `using` is what the engine lends, as for long.js.
  */
-export async function makePmv(items, music, keep, using, report) {
+export async function makePmv(items, music, keep, cut, using, report) {
   const { check, careful } = using;
   const clips = [];
   let song = null;
@@ -99,8 +116,6 @@ export async function makePmv(items, music, keep, using, report) {
       clips.push(clip);
       clip.first = Math.max(0, await clip.track.getFirstTimestamp());
       clip.long = clip.info.duration - clip.first;
-      clip.from = total;
-      total += clip.long;
       clip.stats = await clip.track.computePacketStats(300);
       fps = Math.max(fps, clip.stats.averagePacketRate || 30);
     }
@@ -108,15 +123,38 @@ export async function makePmv(items, music, keep, using, report) {
     for (const { info, stats } of clips) bitrate = Math.max(bitrate, using.bitrateFor({ bitrate: stats.averageBitrate, info: { ...info, width: W, height: H }, fps }) / (info.codec === 'avc' ? 1.5 : 2));
     bitrate = Math.round(bitrate);
     using.rate(Math.round(fps));
-    const { quota = Infinity, usage = 0 } = await navigator.storage.estimate();
-    if (quota - usage < (total * bitrate) / 8) throw using.fail('There is not enough free space for this video. Free up some space, or use fewer clips.');
-
     if (music) {
       song = new Input({ source: new BlobSource(music), formats: ALL_FORMATS });
       const track = await song.getPrimaryAudioTrack().catch(() => null);
       if (!track || !(await track.canDecode())) throw using.fail('That music file could not be played. Try an MP3 or M4A instead.');
       song.track = track;
     }
+    /** What plays when: [{ clip, first, from, long, punch }]. `first` is where in the clip, `from` where in the PMV. */
+    let pieces = [];
+    let songFrom = null;
+    if (song && cut) {
+      const began = await song.track.getFirstTimestamp();
+      const length = await song.track.computeDuration() - began;
+      const ear = createEar();
+      for await (const heardNow of new AudioSampleSink(song.track).samples()) {
+        try {
+          check();
+          const n = heardNow.numberOfFrames;
+          const sides = [0, Math.min(1, heardNow.numberOfChannels - 1)].map((planeIndex) => { const d = new Float32Array(n); heardNow.copyTo(d, { planeIndex, format: 'f32-planar' }); return d; });
+          ear.add(...sides, n, heardNow.sampleRate);
+          report('listen', Math.min(1, (heardNow.timestamp - began) / length));
+        } finally { heardNow.close(); }
+      }
+      for (const clip of clips) { check(); clip.busy = await busyOf(clip.track, clip.first, clip.long).catch(() => null); }
+      const plan = planCuts({ bars: barsOf(ear.bands, ear.step), duration: length, clips, length: cut.length || Infinity });
+      pieces = plan.pieces.map(({ clip, at, from, long, punch }) => ({ clip: clips[clip], first: clips[clip].first + at, from, long, punch }));
+      total = plan.total;
+      songFrom = began + plan.start;
+    } else {
+      for (const clip of clips) { pieces.push({ clip, first: clip.first, from: total, long: clip.long }); total += clip.long; }
+    }
+    const { quota = Infinity, usage = 0 } = await navigator.storage.estimate();
+    if (quota - usage < (total * bitrate) / 8) throw using.fail('There is not enough free space for this video. Free up some space, or make it shorter.');
     const quality = new Quality({ bitrate });
     const hardwareAcceleration = careful ? 'prefer-software' : 'no-preference';
     if (!(await canEncodeVideo('avc', { width: W, height: H, quality, hardwareAcceleration }))) throw using.fail(`Chrome on this ${device} cannot save video at this size (${W} x ${H}). Use smaller clips.`);
@@ -137,7 +175,7 @@ export async function makePmv(items, music, keep, using, report) {
       sound = new AudioSampleSource({ codec: 'aac', quality: new Quality({ bitrate: 192000 }) });
       output.addAudioTrack(sound);
     }
-    if (song) tape = new Tape(() => new AudioSampleSink(song.track).samples(), rate, { loop: true });
+    if (song) tape = songFrom === null ? new Tape(() => new AudioSampleSink(song.track).samples(), rate, { loop: true }) : new Tape(() => new AudioSampleSink(song.track).samples(songFrom), rate, { zero: songFrom });
     const fade = Math.min(FADE, total / 4);
     const all = Math.round(total * rate);
     const loud = song && hears ? [0.65, 0.8] : [1, 1]; // music, clips
@@ -150,15 +188,15 @@ export async function makePmv(items, music, keep, using, report) {
         const mix = [new Float32Array(n), new Float32Array(n)];
         await tape?.add(mix, 0, n, (i) => loud[0] * Math.min(1, (all - heard - i) / (fade * rate)));
         for (let done = 0; hears && done < n;) { // clip by clip
-          let k = clips.length - 1;
-          while (k > 0 && Math.round(clips[k].from * rate) > heard + done) k--;
+          let k = pieces.length - 1;
+          while (k > 0 && Math.round(pieces[k].from * rate) > heard + done) k--;
           if (k !== nowIn) {
             await own?.close();
-            const { audio, first } = clips[k];
+            const { first, clip: { audio } } = pieces[k];
             own = audio && await audio.canDecode() ? new Tape(() => new AudioSampleSink(audio).samples(first), rate, { zero: first }) : null;
             nowIn = k;
           }
-          const m = Math.min(n - done, (clips[k + 1] ? Math.round(clips[k + 1].from * rate) : all) - heard - done);
+          const m = Math.min(n - done, (pieces[k + 1] ? Math.round(pieces[k + 1].from * rate) : all) - heard - done);
           await own?.add(mix, done, m, () => loud[1]);
           done += m;
         }
@@ -174,11 +212,11 @@ export async function makePmv(items, music, keep, using, report) {
     output.setMetadataTags({});
     await output.start();
     let count = 0;
-    for (const { track, info, first, from, long } of clips) {
+    for (const { clip: { track, info }, first, from, long, punch } of pieces) {
       const k = Math.min(W / info.width, H / info.height);
       const [w, h] = [info.width * k, info.height * k];
       const fits = W - w < W * 0.02 && H - h < H * 0.02;
-      for await (const frame of new VideoSampleSink(track).samples(first)) {
+      for await (const frame of new VideoSampleSink(track).samples(first, first + long)) {
         let t;
         let lasts;
         try {
@@ -186,7 +224,9 @@ export async function makePmv(items, music, keep, using, report) {
           t = Math.max(0, frame.timestamp - first);
           if (t >= long - 1e-6) continue;
           lasts = Math.min(frame.duration || 1 / fps, long - t);
-          if (fits) frame.draw(ctx, 0, 0, W, H);
+          // On a hard beat the picture jumps closer, and settles at once.
+          const z = punch ? 1 + PUNCH * Math.max(0, 1 - t / EASE) ** 2 : 1;
+          if (fits) frame.draw(ctx, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z);
           else { // another shape: a soft copy of itself fills the edges
             const s = Math.max(24 / w, 24 / h);
             frame.draw(small, (24 - w * s) / 2, (24 - h * s) / 2, w * s, h * s);
@@ -194,7 +234,7 @@ export async function makePmv(items, music, keep, using, report) {
             ctx.drawImage(small.canvas, 0, 0, W, H);
             ctx.fillStyle = '#0006';
             ctx.fillRect(0, 0, W, H);
-            frame.draw(ctx, (W - w) / 2, (H - h) / 2, w, h);
+            frame.draw(ctx, (W - w * z) / 2, (H - h * z) / 2, w * z, h * z);
           }
         } finally { frame.close(); }
         if ([ctx, small].some((c) => c.isContextLost?.())) throw using.lost('The graphics chip was taken away while painting');
