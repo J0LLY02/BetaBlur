@@ -10,12 +10,14 @@ import { createLeft, inWords } from './left.js';
 import { addLinks, isClip, isOn, isRedgifs, linksIn, setLinks, waiting } from './links.js';
 import { setUpLooks } from './looks.js';
 import { $, el, go, goHome, here, linkTo, onPage, refreshPage, say, showPage } from './pages.js';
+import { dropMix, keepMix, setUpMix } from './mix.js';
 import { setUpPmv } from './pmv.js';
+import { fileOf, picksOf, setUpShots } from './shotpage.js';
 import { forgetPost, postLink, setUpPosts } from './posting.js';
 import { allTimings, clearTimings, keepTiming, readTimings, timingOf } from './timings.js';
 import { STYLES, inShort, onClipSettings, onSettings, paintSwatches, pickedFor, sameSettings, settings, settingsChanged, settingsOf, tidy } from './settings.js';
 
-export const VERSION = '1.4.8';
+export const VERSION = '1.5.0';
 
 // ---------- messages and errors ----------
 function copyButton(label, text, pre, look = 'quiet') {
@@ -356,7 +358,12 @@ function next() {
   if (clip.pmv) {
     clip.began = Date.now();
     clip.body.replaceChildren();
-    worker.postMessage({ type: 'run', id: clip.id, settings: {}, manual: [], pmv: clip.pmv() });
+    const { sources, music, keep, cut, plan } = clip.pmv;
+    const { bars, duration } = clip.mix || {};
+    worker.postMessage({
+      type: 'run', id: clip.id, settings: {}, manual: [],
+      pmv: { items: sources.map(fileOf), music, keep, cut, plan, known: sources.map((p, k) => ({ ...clip.mix?.clips[k], ...picksOf(p) })), tune: bars && { bars, duration } },
+    });
     return;
   }
   if (clip.planning) {
@@ -425,7 +432,7 @@ function advance() {
   finishRun();
 }
 
-const STAGE = { model: ['Getting ready', 0, 5], find: ['Finding what to cover', 5, 30], body: ['Finding her outline', 30, 50], follow: ['Following your marks', 50, 60], export: ['Making the new clip', 60, 100], make: ['Covering your clip', 5, 100], long: ['Covering your video', 0, 97], join: ['Putting it together', 97, 100], pmv: ['Making your PMV', 0, 100] };
+const STAGE = { model: ['Getting ready', 0, 5], find: ['Finding what to cover', 5, 30], body: ['Finding her outline', 30, 50], follow: ['Following your marks', 50, 60], export: ['Making the new clip', 60, 100], make: ['Covering your clip', 5, 100], long: ['Covering your video', 0, 97], join: ['Putting it together', 97, 100], listen: ['Listening for the beat', 0, 5], shots: ['Finding the shots', 5, 10], pmv: ['Making your PMV', 10, 100] };
 function setProgress(stage, p) {
   if (busy.stopping) return;
   const [name, a, b] = STAGE[stage];
@@ -588,7 +595,12 @@ function showPmv(clip, m) {
   clip.info = m.info;
   clip.result = null;
   clip.status.textContent = `Done in ${tookFor(clip)}. ${secs(m.info.duration)} long.`;
-  clip.body.replaceChildren(...finished(clip, m.file, clip.file.name, m.info), postLink(clip));
+  if (m.mix) keepMix(clip, m.mix);
+  clip.body.replaceChildren(...[
+    ...finished(clip, m.file, clip.file.name, m.info),
+    m.mix && el('a', { className: 'button tint', href: linkTo('mix', clip.id), textContent: 'Edit it' }),
+    m.mix && el('button', { className: 'quiet', textContent: 'Mix it again', onclick: () => { clip.pmv.plan = null; run([clip]); } }), // it comes out different every time
+    postLink(clip)].filter(Boolean));
 }
 const offerPmv = (clip) => clip.body.replaceChildren(el('button', { className: 'button', textContent: 'Make it', onclick: () => run([clip]) }));
 
@@ -674,7 +686,9 @@ function edit(clip) {
 }
 function removeClip(clip) {
   unqueue(clip);
-  worker.postMessage({ type: 'forget', id: clip.id, file: clip.length > LONGEST ? clip.whole || clip.file : null });
+  dropMix(clip);
+  const kept = clips.some((c) => c.pmv?.sources.includes(clip)); // a PMV still needs it
+  worker.postMessage({ type: 'forget', id: clip.id, kept, file: clip.length > LONGEST ? clip.whole || clip.file : null });
   if (clip.url) URL.revokeObjectURL(clip.url);
   if (clip.picture) URL.revokeObjectURL(clip.picture);
   clips.splice(clips.indexOf(clip), 1);
@@ -688,16 +702,17 @@ setUpLooks(about.open, about.leave);
 setUpPosts(clipCalled);
 setUpPmv({
   clips: () => clips.filter((c) => c.out && !c.pmv),
-  /** `ask()` gives what to join, when it is time to. */
-  make: (ask) => {
+  make: (job) => {
     const n = clips.filter((c) => c.pmv).length;
-    const clip = addCard(new File([], n ? `My PMV ${n + 1}.mp4` : 'My PMV.mp4', { type: 'video/mp4' }), { pmv: ask, state: 'ready' });
+    const clip = addCard(new File([], n ? `My PMV ${n + 1}.mp4` : 'My PMV.mp4', { type: 'video/mp4' }), { pmv: job, state: 'ready' });
     offerPmv(clip);
     goHome();
     run([clip]);
     clip.li.scrollIntoView();
   },
 });
+setUpMix({ clipCalled, making, report, make: (clip) => { run([clip]); clip.li.scrollIntoView(); } });
+setUpShots();
 /** Gives this clip's settings to others. */
 onPage('copy', (id) => {
   const clip = clipCalled(id);

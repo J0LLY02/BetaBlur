@@ -114,12 +114,13 @@ export default async ({ page, outDir }) => {
   // The PMV maker
   const make = async (music, keep) => {
     await page.click('#to-pmv');
-    await page.click('#pmv-list button >> nth=1');
+    await page.click('#pmv-list button >> nth=0'); // they are all in: take one out and put it back, and it comes last
     await page.click('#pmv-list button >> nth=0');
     await shot('pmv');
     await page.click('#pmv-next');
     if (music) await page.setInputFiles('#pmv-music', music);
     if (keep) await page.click('label:has(#pmv-keep)');
+    if (music) await page.click('label:has(#pmv-cut)'); // one after another here: tests/pmv.mjs cuts to the beat
     await shot('music');
     await page.click('#pmv-go');
     await idle();
@@ -133,7 +134,7 @@ export default async ({ page, outDir }) => {
   await shot('pmv-done');
   const [p] = await Promise.all([page.waitForEvent('download'), page.locator('a[download]').last().click()]);
   await p.saveAs(path.join(outDir, 'pmv.mp4'));
-  const bad = await (async () => { await page.click('#to-pmv'); await page.click('#pmv-list button >> nth=0'); await page.click('#pmv-next'); await page.setInputFiles('#pmv-music', { name: 'x.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('nope') }); await page.click('#pmv-go'); await idle(); return page.locator('#clips > li').last().textContent(); })();
+  const bad = await (async () => { await page.click('#to-pmv'); await page.click('#pmv-next'); await page.setInputFiles('#pmv-music', { name: 'x.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('nope') }); await page.click('#pmv-go'); await idle(); return page.locator('#clips > li').last().textContent(); })();
   ok('a bad music file is explained', /could not be played/.test(bad) && /Try again/.test(bad));
   ok('PMVs are not covered as clips', await page.evaluate(() => { document.querySelector('#go').click(); return !document.querySelector('#progress').hidden; }));
   await idle();

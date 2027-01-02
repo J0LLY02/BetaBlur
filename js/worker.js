@@ -651,8 +651,8 @@ async function runLong(id, file, settings, report) {
 }
 
 /** Joins finished clips into one, with music. */
-async function runPmv({ id, items, music, keep }, report) {
-  const make = (careful) => () => makePmv(items, music, keep, {
+async function runPmv({ id, ...job }, report) {
+  const make = (careful) => () => makePmv(job, {
     careful, open: (f) => open(f, true), check: checkStop, bitrateFor: pickBitrate, target: () => makeTarget(id), aacReady,
     rate: (fps) => { frameRate = fps; },
     fail: (message) => new UserError(message),
@@ -797,6 +797,7 @@ onmessage = ({ data: m }) => {
     if (scan?.body) scan.body.cancelled = true;
     scans.delete(m.id);
     if (m.file) forgetParts(m.file).catch(() => {});
+    if (m.kept) return;
     for (const key of m.cut === false ? [m.id] : [m.id, `cut-${m.id}`]) {
       const name = saved.get(key);
       saved.delete(key);

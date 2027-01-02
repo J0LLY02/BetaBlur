@@ -29,10 +29,15 @@
 <link rel="modulepreload" href="js/links.js">
 <link rel="modulepreload" href="js/looks.js">
 <link rel="modulepreload" href="js/men.js">
+<link rel="modulepreload" href="js/mix.js">
 <link rel="modulepreload" href="js/outline.js">
 <link rel="modulepreload" href="js/presets.js">
 <link rel="modulepreload" href="js/pages.js">
 <link rel="modulepreload" href="js/pmv.js">
+<link rel="modulepreload" href="js/reel.js">
+<link rel="modulepreload" href="js/hits.js">
+<link rel="modulepreload" href="js/shotpage.js">
+<link rel="modulepreload" href="js/cutlist.js">
 <link rel="modulepreload" href="js/niches.js">
 <link rel="modulepreload" href="js/post.js">
 <link rel="modulepreload" href="js/posting.js">
@@ -52,6 +57,7 @@
   <a class="more" data-on="cover" id="add" href="#add">Add</a>
   <a class="more" data-on="favourites" href="#new" hidden>Add</a>
   <button class="more" data-on="download" id="web-again" hidden>Reload</button>
+  <button class="more" data-on="shots" id="shots-clear" hidden>Clear</button>
 </header>
 <div id="alerts" aria-live="polite"></div>
 
@@ -270,20 +276,132 @@
 </section>
 
 <section data-page="pmv" data-title="PMV maker" data-up="cover" hidden>
-  <p class="hint">Tap your clips in the order you want them.</p>
-  <div id="pmv-list" class="rows"></div>
+  <p id="pmv-hint" class="hint"></p>
   <div class="rows"><label class="row">Add saved videos<input id="pmv-files" type="file" accept="video/mp4,video/*" multiple hidden></label></div>
-  <p class="hint">Videos you add here go in as they are, so pick ones you have already covered.</p>
+  <p class="hint">You can pick lots at once. They go in as they are, so pick ones you have already covered.</p>
+  <div id="pmv-list" class="rows"></div>
+  <div class="rows"><a id="pmv-shots" class="row" href="#shots">Pick your shots<span class="now" id="pmv-picked"></span></a></div>
   <a id="pmv-next" class="button" href="#music">Next: music</a>
+  <div class="rows"><a class="row" href="#learn">How to make a good PMV</a></div>
+</section>
+
+<section data-page="shots" data-title="Pick your shots" data-up="pmv" hidden>
+  <div id="shot-box"><video id="shot-view" muted playsinline></video><p id="shot-says" class="hint">Tap a shot to see it and pick it.</p></div>
+  <p id="shots-hint" class="hint">Your clips are cut into shots. Pick the good ones, and only those go in. Pick none to use them all.</p>
+  <div id="shots-list"></div>
+  <button id="shots-done" class="big">Done</button>
 </section>
 
 <section data-page="music" data-title="Music" data-up="pmv" hidden>
   <div class="rows">
     <label class="row">Choose music<span class="now" id="pmv-song"></span><input id="pmv-music" type="file" accept="audio/*,video/*" hidden></label>
+  </div>
+  <div class="rows">
+    <label class="row" id="pmv-cut-row"><span>Cut to the beat</span><input id="pmv-cut" type="checkbox" checked></label>
     <label class="row" id="pmv-keep-row"><span>Keep the clips' own sound too</span><input id="pmv-keep" type="checkbox"></label>
   </div>
-  <p class="hint">The music fades out at the end. If it is shorter than your clips, it starts again.</p>
+  <div class="field" id="pmv-length-row">
+    <label for="pmv-length">How long</label>
+    <select id="pmv-length"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option><option value="0">The whole song</option></select>
+  </div>
+  <p id="pmv-says" class="hint"></p>
   <button id="pmv-go" class="big">Make my PMV</button>
+</section>
+
+<section data-page="mix" data-title="PMV editor" data-up="cover" hidden>
+  <div id="mix-top">
+    <div id="mix-box"><canvas id="mix-view"></canvas><span id="mix-time"></span><button id="mix-play" class="button">Play</button><button id="mix-undo" class="quiet">Undo</button></div>
+    <div id="mix-reel"><div id="mix-strip" tabindex="-1"><div id="mix-track"></div></div></div>
+  </div>
+  <p class="hint"><strong id="mix-piece"></strong> is on the line. Slide to another one to change that.</p>
+  <div class="rows">
+    <a class="row" href="#swap">Swap the clip</a>
+    <a class="row" href="#moment">Pick the moment<span class="now" id="mix-moment"></span></a>
+  </div>
+  <div class="field"><span id="mix-starts">As it starts</span><div id="mix-hits" class="pair" role="group" aria-labelledby="mix-starts"></div></div>
+  <div class="actions"><button id="mix-split" class="quiet">Cut in two</button><button id="mix-join" class="quiet">Join to next</button></div>
+  <div class="rows">
+    <a class="row" href="#words">Words on the beat<span class="now" id="mix-words"></span></a>
+    <a class="row" href="#remix">Mix it all again</a>
+    <a class="row" href="#learn">How to make a good PMV</a>
+  </div>
+  <button id="mix-make" class="big">Make this PMV</button>
+</section>
+
+<section data-page="swap" data-title="Swap the clip" data-up="mix" hidden>
+  <p class="hint">It picks the best part of it by itself. You can change that under Pick the moment.</p>
+  <div id="swap-list"></div>
+</section>
+
+<section data-page="moment" data-title="Pick the moment" data-up="mix" hidden>
+  <div>
+    <div id="moment-busy" class="bars" aria-hidden="true"></div>
+    <input id="moment-at" type="range" min="0" step="0.05" aria-label="Where in the clip">
+  </div>
+  <div class="rows"><div class="row dial" role="group" aria-label="A little earlier or later"><span>Nudge</span>
+    <button data-nudge="-0.05" aria-label="Earlier">−</button><output id="moment-time"></output><button data-nudge="0.05" aria-label="Later">+</button></div></div>
+  <p class="hint">Taller bars mean more movement. Nudge it until a movement lands on the beat: that is what makes a PMV feel right.</p>
+  <button id="moment-use" class="big">Use this moment</button>
+</section>
+
+<section data-page="words" data-title="Words on the beat" data-up="mix" hidden>
+  <textarea id="words-lines" rows="7" maxlength="2000" aria-label="Words, one line for each"></textarea>
+  <button id="words-some" class="quiet">Give me some</button>
+  <div class="field">
+    <label for="words-how">How they come up</label>
+    <select id="words-how"><option value="line">A whole line at a time</option><option value="word">One word on every beat</option></select>
+  </div>
+  <p id="words-says" class="hint"></p>
+  <button id="words-done" class="big">Done</button>
+</section>
+
+<section data-page="remix" data-title="Mix it all again" data-up="mix" hidden>
+  <div class="field">
+    <label for="remix-speed">How fast it cuts</label>
+    <select id="remix-speed"><option value="slow">Slow</option><option value="song">With the song: faster where it is loud</option><option value="fast">Fast</option></select>
+  </div>
+  <div class="field">
+    <label for="remix-hit">On hard beats</label>
+    <select id="remix-hit"><option value="zoom">Zoom</option><option value="flash">Flash</option><option value="shake">Shake</option><option value="mix">A bit of each</option><option value="">Nothing</option></select>
+  </div>
+  <div class="field">
+    <label for="remix-length">How long</label>
+    <select id="remix-length"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="0">The whole song</option></select>
+  </div>
+  <div class="field">
+    <label for="remix-part">Which part of the song</label>
+    <select id="remix-part"><option value="best">The best part</option><option value="own">I'll pick where it starts</option></select>
+    <div id="remix-own">
+      <div id="remix-loud" class="bars" aria-hidden="true"></div>
+      <input id="remix-start" type="range" min="0" step="0.5" aria-label="Where in the song it starts">
+      <p id="remix-from" class="hint"></p>
+    </div>
+  </div>
+  <div class="rows">
+    <a id="remix-shots" class="row" href="#shots">Pick your shots<span class="now" id="remix-picked"></span></a>
+    <label class="row"><span>Keep the clips' own sound too</span><input id="remix-keep" type="checkbox"></label>
+  </div>
+  <p class="hint">This makes all new pieces, so what you changed on single ones is gone. Undo brings it back.</p>
+  <button id="remix-go" class="big">Mix it</button>
+</section>
+
+<section data-page="learn" data-title="How to make a good PMV" data-up="pmv" hidden>
+  <div class="steps">
+    <ol>
+      <li><strong>Pick the song first.</strong> It needs a clear, hard beat, and a moment where it kicks in. That moment is the drop.</li>
+      <li><strong>Pick one idea.</strong> One theme, one kind of clip or one mood. Ten clips that belong together beat thirty that don't.</li>
+      <li><strong>Use sharp clips of the same shape.</strong> Ten or more, all tall or all wide, so nobody sees the same one all the time.</li>
+      <li><strong>Pick your shots.</strong> A shot is the one good moment in a clip: two or three seconds where something happens. Skip the waiting, the shaky bits and anything you would scroll past.</li>
+      <li><strong>Let it make the first mix.</strong> Then watch it once without touching anything, and remember where you got bored.</li>
+      <li><strong>Fix only those pieces.</strong> Swap the clip, or pick a better moment in it. A few good swaps do more than any effect.</li>
+      <li><strong>Land movements on the beat.</strong> In Pick the moment, nudge until something moves exactly on the drum. This is what good makers spend their time on.</li>
+      <li><strong>Start slow, then speed up.</strong> Long pieces while the song builds up, short ones after the drop. Cut in two and Join to next do that.</li>
+      <li><strong>Save the best for the drop and the end.</strong> Put your strongest clip right where the song kicks in, and another one last.</li>
+      <li><strong>Go easy on effects.</strong> A flash on the drop hits hard. A flash on every beat is just tiring.</li>
+      <li><strong>Few words, short words.</strong> Three to six lines in a minute is plenty.</li>
+    </ol>
+  </div>
+  <p class="hint">Make a 30 second one first. You learn more from five short ones than from one long one.</p>
 </section>
 
 <section data-page="trim" data-title="Trim" data-up="cover" hidden><div id="trim"></div></section>

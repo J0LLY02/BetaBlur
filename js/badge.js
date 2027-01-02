@@ -10,10 +10,10 @@ const LINE = 0.66; // height of a line with a name, of the logo's
 
 let loading = null;
 /** The logo and the letters, ready to draw. Without them there are plain letters instead. */
-const load = () => (loading ??= (async () => {
+export const getLetters = () => (loading ??= (async () => {
   const logo = await fetch(FILE).then((r) => { if (!r.ok) throw new Error(`${r.status}`); return r.blob(); }).then(createImageBitmap).catch(() => null);
   const face = await new FontFace('Mark', `url(${LETTERS})`, { weight: '300 700' }).load().catch(() => null);
-  if (face) self.fonts?.add(face);
+  if (face) (self.fonts ?? document.fonts).add(face); // a worker has its own
   if (!logo || !face) loading = null; // try again for the next clip
   return logo;
 })());
@@ -36,7 +36,7 @@ export function badgeBox(W, H, { logoX, logoY }, size = null) {
 /** Makes the mark for a W x H picture: { canvas, w, h }, `sharp` times as fine. Null if there is nothing to put on. */
 export async function makeMark(W, H, settings, sharp = 1) {
   if (!hasMark(settings)) return null;
-  const logo = await load();
+  const logo = await getLetters();
   const short = Math.min(W, H);
   const lines = linesOf(settings);
   const one = badgeBox(W, H, { logoX: 0, logoY: 0 }); // the logo's own size
